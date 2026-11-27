@@ -1,3 +1,4 @@
+import {CampaignPlayerNotesPanel} from './campaign-player-notes';
 import { monsterPassiveChecks } from "../domain/monsters/monster-checks";
 import { GmCharacterManager, type GmCharacterManagerRuntime } from "./gm-character-manager";
 import { renderMonsterSpellCards, renderMonsterSpellRolls } from "./monster-spells";
@@ -45,6 +46,7 @@ export { calculateFloatingPanelPosition } from "./floating-panel";
 type GmContentKind = "monster" | GmContentSection;
 
 export interface GmAppRuntime extends GmToolsRuntime, GmCharacterManagerRuntime {
+  listPreferences?: import("./symbiote-preferences").SymbiotePreferences;
   copyText?: (text: string) => Promise<unknown>;
   issueReporter?: CampaignIssueReporter;
   diceRoller: DiceRoller;
@@ -69,6 +71,7 @@ export interface GmAppRuntime extends GmToolsRuntime, GmCharacterManagerRuntime 
   saveCustomMonster?: (definition: MonsterDefinition, previousKey: string | null) => Promise<void>;
   deleteCustomMonster?: (key: string) => Promise<void>;
   loreReader?: CampaignLoreReader;
+  playerNotes?: import('../application/ports/campaign-player-notes').CampaignPlayerNotes;
 }
 
 function escapeHtml(value: string): string {
@@ -337,11 +340,14 @@ export class GmApp {
   private readonly characterManager: GmCharacterManager;
   private readonly loreBrowser: CampaignLoreBrowser | null;
 
+  private readonly playerNotes: CampaignPlayerNotesPanel;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly application: EncounterApplication,
     private readonly runtime: GmAppRuntime,
   ) {
+    this.playerNotes = new CampaignPlayerNotesPanel(runtime.playerNotes);
     this.loreBrowser = runtime.loreReader ? new CampaignLoreBrowser(runtime.loreReader, () => this.render()) : null;
     const toolsRuntime: GmToolsRuntime = runtime;
     this.toolsPanel = new GmToolsPanel(
@@ -358,9 +364,11 @@ export class GmApp {
       message => { this.message = message; }, () => this.render());
   }
 
+  private readonly workspaceStops:Array<()=>void>=[];
   async start(): Promise<void> {
+    const track=(stop:(()=>void)|undefined)=>{if(stop)this.workspaceStops.push(stop);};
     this.root.innerHTML = renderUiEmptyState({ title: "Cargando control GM…", text: "Recuperando campaña y catálogo compartido.", className: "sheet-empty gm-startup-status" });
-    subscribeAppConnectionStatus(() => this.refreshConnectionIndicators());
+    track(subscribeAppConnectionStatus(() => this.refreshConnectionIndicators()));
     this.stopMiniatureChanges = this.runtime.subscribeMiniatureChanges?.((creatureId) => {
       if (creatureId === null) {
         this.thumbnailCache.clear();
@@ -371,25 +379,25 @@ export class GmApp {
       }
       this.populateMiniatureThumbnails();
     }) ?? null;
-    this.runtime.subscribeCampaignChanges?.(() => { void this.handleExternalChange(); });
-    this.runtime.subscribeDiceResults?.((result) => { void this.handleResolvedDiceResult(result); });
-    this.runtime.subscribeDiceCancellations?.((key) => {
+    track(this.runtime.subscribeCampaignChanges?.(() => { void this.handleExternalChange(); }));
+    track(this.runtime.subscribeDiceResults?.((result) => { void this.handleResolvedDiceResult(result); }));
+    track(this.runtime.subscribeDiceCancellations?.((key) => {
       if (this.pendingInitiativeRolls.delete(key)) this.render();
-    });
-    this.runtime.subscribePlayers?.((players) => { this.players = players; this.render(); });
-    this.runtime.subscribeCharacterSummaries?.((received) => {
+    }));
+    track(this.runtime.subscribePlayers?.((players) => { this.players = players; this.render(); }));
+    track(this.runtime.subscribeCharacterSummaries?.((received) => {
       this.playerSummaries.set(received.clientId, received.summary);
       void this.applyReceivedSummary(received);
-    });
-    this.runtime.subscribeInitiative?.((clientId, initiative, characterId, context) => this.applyReceivedInitiative(clientId, initiative, characterId, context));
-    this.runtime.subscribeNativeInitiative?.((queue) => {
+    }));
+    track(this.runtime.subscribeInitiative?.((clientId, initiative, characterId, context) => this.applyReceivedInitiative(clientId, initiative, characterId, context)));
+    track(this.runtime.subscribeNativeInitiative?.((queue) => {
       if (!this.snapshot) return;
       void this.enqueueTaleSpireInitiativeSync(queue);
-    });
-    this.runtime.subscribeTransferStatus?.((status) => {
+    }));
+    track(this.runtime.subscribeTransferStatus?.((status) => {
       this.transferStatuses.set(status.clientId, status);
       this.render();
-    });
+    }));
     if (this.runtime.loadCustomMonsters) {
       try {
         this.customMonsters = await this.runtime.loadCustomMonsters();
@@ -419,6 +427,8 @@ export class GmApp {
   }
 
   stop(): void {
+    this.playerNotes.stop();
+    this.workspaceStops.splice(0).forEach(stop=>stop());
     this.closeImageDiagnostics?.();
     if (this.polling !== null) globalThis.clearInterval(this.polling);
     this.polling = null;
@@ -428,6 +438,9 @@ export class GmApp {
     if (this.thumbnailRetryTimer !== null) globalThis.clearTimeout(this.thumbnailRetryTimer);
     this.thumbnailRetryTimer = null;
   }
+
+  async savePendingChanges():Promise<boolean>{await this.operations;return this.playerNotes.savePendingChanges();}
+  canChangeInterface():boolean{return this.pendingInitiativeRolls.size===0&&!this.formDrafts.hasAny()&&!this.toolsPanel.hasPendingChanges();}
 
   private async refreshNativeQueue(): Promise<void> {
     if (!this.runtime.getNativeInitiative || this.refreshingQueue || !this.snapshot) return;
@@ -460,6 +473,7 @@ export class GmApp {
   }
 
   private render(): void {
+    this.playerNotes.beforeParentRender();
     const selected = this.snapshot && this.selectedEncounterId ? this.snapshot.campaign.encounters[this.selectedEncounterId] ?? null : null;
     const sections: readonly GmSection[] = this.loreBrowser
       ? ["encounter", "characters", "content", "lore", "notes", "tools"]
@@ -482,10 +496,11 @@ export class GmApp {
         ${this.activeSection === "content" ? `<div class="gm-content-source-bar"><span>Catálogo de esta campaña · Supabase</span></div>${this.renderContentNavigation()}${this.activeContentKind === "monster" ? this.renderCustomMonsterManager() : this.toolsPanel.render("content", this.snapshot?.campaign.gm ?? { noteGroups: [], randomTables: [], googleDocsUrl: "" }, this.activeContentKind)}` : ""}
         ${this.activeSection === "lore" ? this.loreBrowser?.render() ?? "" : ""}
         ${this.activeSection === "characters" ? this.renderCharacters() : ""}
-        ${this.activeSection === "notes" && this.snapshot ? this.toolsPanel.render("notes", this.snapshot.campaign.gm) : ""}
+        ${this.activeSection === "notes" && this.snapshot ? `<div data-player-notes></div><h2>Notas privadas del GM</h2>${this.toolsPanel.render("notes", this.snapshot.campaign.gm)}` : ""}
         ${this.activeSection === "tools" && this.snapshot ? this.toolsPanel.render("tools", this.snapshot.campaign.gm) : ""}
       </section>`;
     this.bindEvents();
+    const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     this.populateMiniatureThumbnails();
     if (this.snapshot) this.toolsPanel.bind(this.activeSection, this.snapshot.campaign.gm, this.snapshot.checksum);
   }

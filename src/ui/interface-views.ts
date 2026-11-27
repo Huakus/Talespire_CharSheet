@@ -7,6 +7,8 @@ import type { InterfaceVersion } from "./interface-preference";
 export interface InterfaceView {
   start(): Promise<void>;
   stop(): void;
+  savePendingChanges?():Promise<boolean>;
+  canChangeInterface?():boolean;
 }
 
 export interface PlayerInterfaceView extends InterfaceView {

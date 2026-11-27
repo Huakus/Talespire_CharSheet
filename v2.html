@@ -4,6 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TaleSpire Character Sheet</title>
+    <script id="talespire-callbacks">
+      // TaleSpire can initialize before the application module has loaded.
+      // Keep these synchronous callbacks available throughout module loading.
+      (function () {
+        var handlers = null;
+        var pending = [];
+        window.__taleSpireCallbacks = {
+          connect: function (next) {
+            handlers = next;
+            var events = pending;
+            pending = [];
+            events.forEach(function (entry) { handlers[entry[0]](entry[1]); });
+          }
+        };
+        [
+          "onStateChangeEvent", "handleRollResult", "logSymbioteEvent",
+          "onCreatureStateChange", "handleContentPackEvents", "handleSyncEvents",
+          "handleSyncClientEvents", "handleClientEvents",
+          "handlePlayerPermissionEvents", "handleChatMessage", "handleInitiativeEvents"
+        ].forEach(function (name) {
+          window[name] = function (event) {
+            if (handlers) handlers[name](event);
+            else pending.push([name, event]);
+          };
+        });
+      }());
+    </script>
   </head>
   <body>
     <main id="app" aria-live="polite"></main>

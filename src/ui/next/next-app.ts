@@ -1,10 +1,16 @@
+import {CampaignPlayerNotesPanel} from '../campaign-player-notes';
+import type {EquipmentExecutionState,EquipmentUpdate,EquipmentCommand} from './next-equipment-runtime';
+import {unidentifiedItemView} from '../../domain/equipment/equipment-identification';
+import type { SpellExecutionState, SpellResolution } from '../spell-execution';
+import { classResource } from './next-resource-controls';
+import { restoreListPreferences, rememberListPreferences } from './next-filter-preferences';
+import { updateListFilters, positionListFilterEditors, applyListFilterCheckbox, syncListFilterCheckboxes } from './next-list-filters';
+import { ListFilterDrag } from './next-filter-drag';
 import type { CampaignSnapshot } from "../../application/ports/campaign-repository";
 import type { CharacterV2 } from "../../domain/character/character-v2";
-import { itemIsIdentified, unidentifiedItemView } from "../../domain/equipment/equipment-identification";
 import { uiAccentStyle } from "../design-system/theme";
-import { spellPersonalInfo } from "../spell-casting-filters";
 import { browserSymbiotePreferences, type SymbiotePreferences } from "../symbiote-preferences";
-import { characterIdentityHeader, characterSheetContent, updateNextSheetLayout } from "./next-sheet";
+import { characterIdentityHeader, characterSheetContent, updateNextSheetLayout, conditionChoices } from "./next-sheet";
 import { NextTooltips } from "./next-tooltips";
 import type { CampaignApplication, CharacterResourceAction } from "../../application/campaign/campaign-application";
 import type { DiceRoller } from "../../application/ports/dice-roller";
@@ -12,14 +18,29 @@ import { projectCharacterStatistics, projectAdjustedRollMode, projectAbilityChec
 import { SAVE_DEFINITIONS, SKILL_DEFINITIONS, type SaveKey, type SkillKey } from "../../domain/character/character-checks";
 import { combineRollModes, toggleManualRollMode, toggleManualRollModeLock, consumeManualRollMode, experienceProgress, applyCheckConditionDice, type ManualRollModeState } from "../character-play-controls";
 import type { SheetInteraction } from "./next-sheet-controls";
+import { workspaceControl } from "./next-sheet-controls";
+import { characterActions, defaultActionFilters } from "./next-actions";
+import { characterSpells, defaultSpellFilters } from "./next-spells";
+import { readSpellCastFields, applySpellCastFields, type SpellCastFields } from '../spell-cast-controls';
+import { characterEquipment, defaultEquipmentFilters } from "./next-equipment";
+import { playCharacter } from "../localized-spells";
+import type { BrowserAppRuntime, CharacterSheetTab } from "../browser-app";
+import type { SpellDefinition } from "../../domain/character/character-spell-model";
+import type { NextWorkspace, NextSpellUpdate } from "./next-workspace-contract";
 
 export interface NextAppOptions {
+  playerNotes?: import('../../application/ports/campaign-player-notes').CampaignPlayerNotes;
   role: "player" | "gm";
   loadCampaign: () => Promise<CampaignSnapshot | null>;
   subscribeChanges?: (listener: (snapshot?: CampaignSnapshot) => void) => () => void;
   storageEventKey?: string;
   connectCharacterQueries?: (read: () => CharacterV2 | null, reportError: () => void) => () => void;
   preferences?: SymbiotePreferences;
+  workspace?: NextWorkspace;
+  allowArchivedCharacters?: boolean;
+  loadContent?: BrowserAppRuntime['loadCustomContent'];
+  subscribeContent?: BrowserAppRuntime['subscribeCustomContent'];
+  subscribeContentChanges?: BrowserAppRuntime['subscribeCustomContentChanges'];
   play?: { application: Pick<CampaignApplication,"applyCharacterResource"|"editCharacter"|"advanceGuidedCharacter">; diceRoller: DiceRoller };
 }
 
@@ -29,17 +50,54 @@ function escape(value: string | number): string {
 
 /** Commands are opt-in; readers without a play adapter remain read-only. */
 export class NextApp {
+  private readonly playerNotes: CampaignPlayerNotesPanel;
   private snapshot: CampaignSnapshot | null = null;
   private selectedCharacterId: string | null = null;
   private selectedEncounterId: string | null = null;
   private section: string;
+  private characterSection='sheet';
   private stopped = false;
   private started = false;
   private stopChanges: (() => void) | null = null;
   private stopCharacterQueries: (() => void) | null = null;
   private loadSequence = 0;
   private message = "";
+  private contentError='';
+  private contentSequence=0;
+  private loading=true;
   private busy = false;
+  private workspaceOpen=false;
+  private readonly equipmentResolutions=new Map<string,EquipmentExecutionState>();
+  private readonly equipmentUpdates=new Map<string,EquipmentUpdate>();
+  private readonly actionResolutions = new Map<string, SpellExecutionState>();
+  private readonly spellResolutions = new Map<string, SpellExecutionState>();
+  private readonly resolutionUpdates = new Map<string, NextSpellUpdate>();
+  private readonly spellChoices = new Map<string, SpellCastFields>();
+  private spellCatalog:SpellDefinition[]=[];
+  private readonly contentStops:Array<()=>void>=[];
+  private filterCampaign: string | null = null;
+  private actionFilters = defaultActionFilters();
+  private spellFilters = defaultSpellFilters();
+  private equipmentFilters = defaultEquipmentFilters();
+  private filterDrag: ListFilterDrag | null = null;
+  private focusFilter(scope: string, id: string): void {
+    this.root.querySelector<HTMLElement>(`button.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)?.focus({preventScroll:true});
+  }
+  private listFilters(scope: string) {
+    return scope === 'actions' ? this.actionFilters : scope === 'spells' ? this.spellFilters : scope === 'equipment' ? this.equipmentFilters : undefined;
+  }
+  private readonly handleInput = (event: Event): void => {
+    if (this.workspaceOpen) return;
+    const input=event.target as HTMLInputElement;
+    const scope=['action','spell','equipment'].find(scope=>input.hasAttribute(`data-next-${scope}-query`));
+    if(!scope||(event as InputEvent).isComposing)return;
+    const filters=this.listFilters(scope==='action'?'actions':scope==='spell'?'spells':scope)!;
+    const cursor=input.selectionStart;
+    filters.query=input.value;
+    this.render();
+    const replacement=this.root.querySelector<HTMLInputElement>(`[data-next-${scope}-query]`);
+    replacement?.focus({preventScroll:true}); replacement?.setSelectionRange(cursor,cursor);
+  };
   private readonly armed = new Set<string>();
   private readonly manualModes = new Map<string, ManualRollModeState>();
   private readonly handleSubmit = (event: Event) => {
@@ -51,18 +109,69 @@ export class NextApp {
   };
   private readonly handleKeydown = (event: KeyboardEvent):void => {
     if(event.key!=='Escape')return;
+    const panel=(event.target as Element).closest<HTMLElement>('.nf-panel');
+    if(panel){
+      const scope=panel.id.replace('filters-',''),filters=this.listFilters(scope);
+      if(filters){
+        const editing=filters.editing;filters.editing=null;if(!editing)filters.open=false;
+        this.renderPreservingReadingState();
+        if(editing)this.focusFilter(scope,editing);else this.root.querySelector<HTMLElement>(`[data-next-list="${scope}"][data-filter-command="toggle"]`)?.focus({preventScroll:true});
+        this.tooltips?.hide();
+      }
+      return;
+    }
     const details=this.root.querySelector<HTMLDetailsElement>('.ns-level-details[open], .ns-person-menu[open]');
     if(details&&details.contains(event.target as Node)){details.open=false;details.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});this.tooltips?.hide();}
   };
   private readonly expandedConditions = new Set<string>();
   private tooltips: NextTooltips | null = null;
   private resizeObserver: ResizeObserver | null = null;
-  private readonly relayout = () => updateNextSheetLayout(this.root);
+  private readonly relayout = () => { updateNextSheetLayout(this.root); positionListFilterEditors(this.root); };
   private readonly preferences: SymbiotePreferences;
   private readonly handleStorage = (event: StorageEvent): void => {
     if (event.key === this.options.storageEventKey) this.refresh();
   };
   private readonly handleClick = (event: Event): void => {
+    if (this.workspaceOpen && !(event.target as Element).closest('[data-next-inline-workspace]')) return;
+    const characterSection=(event.target as Element).closest<HTMLButtonElement>('button[data-next-character-section]');
+    if(characterSection&&this.options.role==='gm'&&['sheet','actions','spells','equipment','more'].includes(characterSection.dataset.nextCharacterSection??'')){
+      this.characterSection=characterSection.dataset.nextCharacterSection!;this.render();this.root.querySelector<HTMLButtonElement>(`[data-next-character-section="${this.characterSection}"]`)?.focus();return;
+    }
+    const itemControl=(event.target as Element).closest<HTMLButtonElement>('[data-next-item-operation]');
+    if(itemControl&&this.root.contains(itemControl)){if(!itemControl.disabled)void this.performEquipment(itemControl);return;}
+    const actionControl = (event.target as Element).closest<HTMLButtonElement>('[data-next-action-resolution]');
+    if (actionControl && this.root.contains(actionControl)) { if (!actionControl.disabled) void this.performDirect('actions', actionControl.dataset.nextActionId!, actionControl.dataset.nextActionResolution as SpellResolution); return; }
+    const spellControl = (event.target as Element).closest<HTMLButtonElement>('[data-next-spell-resolution]');
+    if (spellControl && this.root.contains(spellControl)) { if (!spellControl.disabled) void this.performDirect('spells', spellControl.dataset.nextSpellId!, spellControl.dataset.nextSpellResolution as SpellResolution); return; }
+    const workspace=(event.target as Element).closest<HTMLButtonElement>('button[data-next-workspace]');
+    if(workspace&&this.root.contains(workspace)){
+      if(!workspace.disabled) {
+        const [kind, entity] = workspace.dataset.nextWorkspace!.split(':');
+        const character = this.snapshot?.campaign.characters[this.selectedCharacterId ?? ''];
+        if (kind === 'resource' && entity && character && !classResource(character, entity)) void this.performDirect('traits', entity);
+        else void this.openWorkspace(workspace.dataset.nextWorkspace!);
+      }
+      return;
+    }
+    const listButton=(event.target as Element).closest<HTMLButtonElement>('button[data-next-list]');
+    if(listButton&&this.root.contains(listButton)){
+      const scope=listButton.dataset.nextList!,filters=this.listFilters(scope);
+      if(!filters||listButton.disabled||!updateListFilters(filters,listButton.dataset.filterCommand!,listButton.dataset.filterId??''))return;
+      const focus=listButton.dataset.nextFocus;
+      this.renderPreservingReadingState();
+      if(listButton.dataset.filterCommand==='close'){this.focusFilter(scope,listButton.dataset.filterId!);return;}
+      if(listButton.dataset.filterCommand==='edit'&&filters.editing){this.root.querySelector<HTMLElement>(`#filters-${scope} .nf-editor:not([hidden]) input[type="checkbox"]`)?.focus();return;}
+      const replacement=[...this.root.querySelectorAll<HTMLButtonElement>('[data-next-focus]')].find(node=>node.dataset.nextFocus===focus);
+      if(replacement&&!replacement.disabled)replacement.focus({preventScroll:true});
+      else this.focusFilter(scope,listButton.dataset.filterId!);
+      return;
+    }
+    const reset=(event.target as Element).closest<HTMLButtonElement>('[data-next-action-reset],[data-next-spell-reset],[data-next-equipment-reset]');
+    if(reset){
+      const scope=reset.hasAttribute('data-next-action-reset')?'actions':reset.hasAttribute('data-next-spell-reset')?'spells':'equipment';
+      updateListFilters(this.listFilters(scope)!,'clear','');this.render();
+      this.root.querySelector<HTMLElement>(`[data-next-list="${scope}"][data-filter-command="toggle"]`)?.focus({preventScroll:true});return;
+    }
     for(const details of this.root.querySelectorAll<HTMLDetailsElement>('.ns-level-details[open], .ns-person-menu[open]'))if(!details.contains(event.target as Node))details.open=false;
     const play=(event.target as Element).closest<HTMLButtonElement>('button[data-next-play]');
     if(play&&this.root.contains(play)){if(!play.disabled)void this.playAction(play.dataset.nextPlay!);return;}
@@ -81,7 +190,21 @@ export class NextApp {
     this.root.querySelector<HTMLButtonElement>(`[data-next-section="${this.section}"]`)?.focus();
   };
   private readonly handleChange = (event: Event): void => {
+    if (this.workspaceOpen) return;
     const select = event.target as HTMLSelectElement;
+    const spellCard = select.closest<HTMLElement>('[data-next-spell-card]');
+    if (spellCard && this.selectedCharacterId) {
+      this.spellChoices.set(this.selectedCharacterId + ':' + spellCard.dataset.nextSpellCard, readSpellCastFields(spellCard));
+      if(select.hasAttribute('data-cast-slot-level'))select.title=select.selectedOptions[0]?.title??'Nivel y modo de lanzamiento';
+      return;
+    }
+    if(select.dataset.nextList&&['check','check-all'].includes(select.dataset.filterCommand??'')){
+      const input=event.target as HTMLInputElement,filters=this.listFilters(input.dataset.nextList!);
+      if(filters&&applyListFilterCheckbox(filters,input)){
+        input.focus({preventScroll:true});this.renderPreservingReadingState();
+      }
+      return;
+    }
     if (select.hasAttribute("data-next-encounter")) {
       if (this.options.role !== "gm" || !this.snapshot?.campaign.encounters[select.value]) return;
       this.selectedEncounterId = select.value;
@@ -97,6 +220,7 @@ export class NextApp {
   };
 
   constructor(private readonly root: HTMLElement, private readonly options: NextAppOptions) {
+    this.playerNotes=new CampaignPlayerNotesPanel(options.playerNotes);
     this.section = options.role === "gm" ? "combat" : "sheet";
     this.preferences = options.preferences ?? browserSymbiotePreferences();
   }
@@ -104,13 +228,43 @@ export class NextApp {
   async start(): Promise<void> {
     if (this.started || this.stopped) return;
     this.started = true;
+    this.contentStops.push(this.options.workspace?.subscribeSpellUpdates?.(update=>{
+      if(this.stopped || update.campaignId!==this.snapshot?.campaign.id || !update.characterId)return;
+      const key=update.characterId+':'+update.entityId;
+      const action=update.kind==='action',resolutions=action?this.actionResolutions:this.spellResolutions;
+      this.resolutionUpdates.set((action?'actions:':'spells:')+key,update);
+      const waitingFocused=(this.root.ownerDocument.activeElement as HTMLElement | null)?.getAttribute(action?'data-next-action-status':'data-next-spell-status')===update.entityId;
+      if(update.state)resolutions.set(key,update.state);else resolutions.delete(key);
+      if(update.manual)this.manualModes.set(update.characterId,update.manual);else this.manualModes.delete(update.characterId);
+      if(update.armed)this.armed.add(update.characterId);else this.armed.delete(update.characterId);
+      this.message=update.message??'';
+      this.renderPreservingReadingState();
+      if(waitingFocused&&this.selectedCharacterId===update.characterId){
+        const card=[...this.root.querySelectorAll<HTMLElement>(action?'[data-next-action-card]':'[data-next-spell-card]')].find(card=>card.getAttribute(action?'data-next-action-card':'data-next-spell-card')===update.entityId);
+        card?.querySelector<HTMLElement>(action?'[data-next-action-resolution]:not(:disabled),[data-next-action-status]':'[data-next-spell-resolution]:not(:disabled),[data-next-spell-status]')?.focus({preventScroll:true});
+      }
+      if(!update.state)void this.reload().then(()=>{if(!this.stopped){this.message=update.message??'';this.renderPreservingReadingState();}}).catch(()=>{});
+    })??(()=>{}));
+    this.contentStops.push(this.options.workspace?.subscribeEquipmentUpdates?.(update=>{
+      if(this.stopped||update.campaignId!==this.snapshot?.campaign.id)return;
+      const key=update.characterId+':'+update.itemId;this.equipmentUpdates.set(key,update);
+      if(update.state)this.equipmentResolutions.set(key,update.state);else this.equipmentResolutions.delete(key);
+      this.message=update.message;this.renderPreservingReadingState();
+      if(!update.state)void this.reload().then(()=>{if(!this.stopped)this.renderPreservingReadingState();}).catch(()=>{});
+    })??(()=>{}));
     this.tooltips = new NextTooltips(this.root);
+    this.filterDrag = new ListFilterDrag(this.root, scope=>this.listFilters(scope), (scope,id)=>{
+      this.renderPreservingReadingState();this.focusFilter(scope,id);this.tooltips?.hide();
+    });
     if (typeof ResizeObserver !== "undefined") { this.resizeObserver = new ResizeObserver(this.relayout); this.resizeObserver.observe(this.root); }
     this.root.ownerDocument.defaultView?.addEventListener("resize", this.relayout);
     this.root.addEventListener("click", this.handleClick);
     this.root.addEventListener("change", this.handleChange);
+    this.root.addEventListener("input", this.handleInput);
     this.root.addEventListener("submit", this.handleSubmit);
     this.root.addEventListener("keydown", this.handleKeydown);
+    if(this.options.subscribeContent)this.contentStops.push(this.options.subscribeContent(content=>{if(!this.stopped){++this.contentSequence;this.spellCatalog=content.spells;this.contentError='';this.render();}}));
+    if(this.options.subscribeContentChanges)this.contentStops.push(this.options.subscribeContentChanges(()=>{void this.loadContent();}));
     if (this.options.storageEventKey !== undefined) this.root.ownerDocument.defaultView?.addEventListener("storage", this.handleStorage);
     try {
       this.stopCharacterQueries = this.options.connectCharacterQueries?.(() => this.characters().find(character => character.id === this.selectedCharacterId) ?? null,
@@ -120,7 +274,7 @@ export class NextApp {
         if (snapshot) { ++this.loadSequence; this.accept(snapshot); }
         else this.refresh();
       }) ?? null;
-      await this.reload();
+      await Promise.all([this.reload(),this.loadContent()]);
     }
     catch (error) { this.stop(); throw error; }
   }
@@ -134,25 +288,130 @@ export class NextApp {
   }
 
   stop(): void {
+    this.playerNotes.stop();
+    this.saveFilters();
+    void this.preferences.flush();
     this.stopped = true;
+    ++this.contentSequence;
     ++this.loadSequence;
     this.stopChanges?.();
     this.stopChanges = null;
     this.stopCharacterQueries?.();
     this.stopCharacterQueries = null;
+    this.contentStops.splice(0).forEach(stop=>stop());
+    this.options.workspace?.stop();
     this.root.ownerDocument.defaultView?.removeEventListener("storage", this.handleStorage);
     this.root.removeEventListener("click", this.handleClick);
     this.root.removeEventListener("change", this.handleChange);
+    this.root.removeEventListener("input", this.handleInput);
     this.root.removeEventListener("submit", this.handleSubmit);
     this.root.removeEventListener("keydown", this.handleKeydown);
     this.resizeObserver?.disconnect(); this.resizeObserver = null;
     this.root.ownerDocument.defaultView?.removeEventListener("resize", this.relayout);
     this.tooltips?.stop(); this.tooltips = null;
+    this.filterDrag?.stop(); this.filterDrag = null;
   }
 
-  async savePendingChanges(): Promise<boolean> { return !this.busy; }
+  async savePendingChanges(): Promise<boolean> {
+    if(!await this.playerNotes.savePendingChanges())return false;
+    this.saveFilters();
+    await this.preferences.flush();
+    if(this.spellResolutions.size||this.actionResolutions.size||this.equipmentResolutions.size){this.message='Terminá la resolución pendiente antes de cerrar o recargar la ficha.';this.renderPreservingReadingState();return false;}
+    return this.workspaceOpen?this.options.workspace!.savePendingChanges():!this.busy;
+  }
 
-  private interaction(): SheetInteraction { return { enabled:!!this.options.play, busy:this.busy, armed:this.armed.has(this.selectedCharacterId??''), manual:this.manualModes.get(this.selectedCharacterId??'')??null }; }
+  private async loadContent():Promise<void>{
+    if(!this.options.loadContent)return;
+    const sequence=++this.contentSequence;
+    try{const content=await this.options.loadContent();if(!this.stopped&&sequence===this.contentSequence){this.spellCatalog=content.spells;this.contentError='';this.render();}}
+    catch(error){if(!this.stopped&&sequence===this.contentSequence){this.contentError='No se pudo cargar el catálogo de campaña: '+(error instanceof Error?error.message:String(error));this.render();}}
+  }
+
+  private async openWorkspace(code:string):Promise<void>{
+    if(!this.options.workspace||this.busy||this.stopped)return;
+    const [kind,entityId]=code.split(':'),id=this.selectedCharacterId,c=this.snapshot?.campaign.characters[id??''];
+    const tabs:Record<string,CharacterSheetTab>={hp:'summary',rest:'summary',edit:'summary',create:'summary',initiative:'initiative','edit-actions':'actions',actions:'actions','edit-spells':'spells',spells:'spells',prepare:'spells',inventory:'inventory',currency:'inventory',resource:'summary',traits:'traits',progression:'progression',notes:'notes','edit-notes':'notes',extras:'extras',interactions:'interactions',lore:'lore',gm:'summary'};
+    const titles:Record<CharacterSheetTab,string>={summary:'Ficha',initiative:'Iniciativa',inventory:'Equipo',spells:'Conjuros',actions:'Acciones',traits:'Rasgos',notes:'Notas',extras:'Extras',interactions:'Comerciantes',progression:'Progresión',lore:'Campaña'};
+    const tab=tabs[kind??''];if(!tab||kind==='gm'&&this.options.role!=='gm')return;
+    if(c&&c.combat.hitPoints.current<=0&&kind!=='hp'&&kind!=='gm'){this.message='Con 0 PG solo se permiten salvaciones de muerte y curación.';this.render();return;}
+    if(c&&this.hasPending(c.id)){this.message='Terminá la resolución pendiente antes de gestionar el inventario u otra operación.';this.renderPreservingReadingState();return;}
+    this.busy=true;this.workspaceOpen=true;this.message='';this.render();
+    try{
+      const anchor = entityId ? [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-workspace]')].find(button => button.dataset.nextWorkspace === code)?.closest<HTMLElement>('.na-card,.ns-resource') ?? undefined : undefined;
+      const entityName = entityId && c ? c.actions.find(action=>action.id===entityId)?.name ?? c.traits.flatMap(group=>group.traits).find(trait=>trait.id===entityId)?.name ?? c.spellcasting.spells.find(spell=>spell.id===entityId)?.name ?? c.inventory.filter(item=>item.id===entityId).map(unidentifiedItemView)[0]?.name : null;
+      const operationTitle = kind === 'rest' ? 'Descansos' : kind === 'hp' ? 'PG' : kind === 'prepare' ? 'Preparar conjuros' : kind === 'edit-spells' ? 'Magia del personaje' : kind === 'edit-actions' ? 'Acciones del personaje' : kind==='inventory'&&!entityId?'Inventario del personaje': entityName ?? titles[tab];
+      const result=await this.options.workspace.open({characterId:kind==='create'?null:id,tab,purpose:kind!,mode:['edit','edit-actions','edit-spells','edit-notes','create'].includes(kind!)?'edit':'play',title:kind==='gm'?'Control de campaña':c?`${c.name} · ${operationTitle}`:'Personajes',...(entityId?{entityId}:{}),...(kind==='gm'?{gm:true}:{}),manual:this.manualModes.get(id??'')??null,armed:this.armed.has(id??'')},anchor);
+      if(this.stopped)return;
+      await Promise.all([this.reload(),this.loadContent()]);
+      if(result?.campaignId===this.snapshot?.campaign.id&&result?.characterId&&this.snapshot?.campaign.characters[result.characterId]){
+        this.selectedCharacterId=result.characterId;
+        if(result.manual)this.manualModes.set(result.characterId,result.manual);else this.manualModes.delete(result.characterId);
+        if(result.armed&&this.snapshot.campaign.characters[result.characterId]!.combat.inspiration)this.armed.add(result.characterId);else this.armed.delete(result.characterId);
+        this.message=result.message??'';
+      }
+    }catch(error){if(!this.stopped)this.message=error instanceof Error?error.message:String(error);}
+    finally{this.busy=false;this.workspaceOpen=false;if(!this.stopped){this.render();[...this.root.querySelectorAll<HTMLButtonElement>('[data-next-workspace]')].find(button=>button.dataset.nextWorkspace===code)?.focus({preventScroll:true});}}
+  }
+
+  private async performDirect(tab: 'actions'|'traits'|'spells', entityId: string, resolution: SpellResolution = 'launch'): Promise<void> {
+    const workspace = this.options.workspace, id = this.selectedCharacterId, character = this.snapshot?.campaign.characters[id ?? ''];
+    if (!workspace || this.busy || this.stopped || !character || character.combat.hitPoints.current <= 0) return;
+    if([...this.equipmentResolutions.keys()].some(key=>key.startsWith(id+':'))){this.message='Terminá primero el uso pendiente del objeto.';this.renderPreservingReadingState();return;}
+    const card = [...this.root.querySelectorAll<HTMLElement>('.na-action-card')].find(card => card.querySelector<HTMLElement>('[data-next-action-id]')?.dataset.nextActionId === entityId);
+    const hitOutcome = card?.querySelector<HTMLSelectElement>('[data-next-weapon-outcome]')?.value as 'hit'|'critical'|'natural-20'|undefined;
+    const phaseBlade = card?.querySelector<HTMLInputElement>('[data-next-phase-blade]')?.checked;
+    const spellCard = [...this.root.querySelectorAll<HTMLElement>('[data-next-spell-card]')].find(card => card.dataset.nextSpellCard === entityId);
+    const fields = spellCard ? readSpellCastFields(spellCard) : undefined;
+    const operationKey=tab+':'+id+':'+entityId,previousUpdate=this.resolutionUpdates.get(operationKey);
+    if (tab === 'spells' && fields) this.spellChoices.set(id + ':' + entityId, fields);
+    this.busy = true; this.message = ''; this.renderPreservingReadingState();
+    try {
+      const result = await workspace.perform({characterId: id, tab, mode: 'play', purpose: tab, title: '', entityId, manual: this.manualModes.get(id!) ?? null, armed: this.armed.has(id!)},
+        tab === 'actions' ? {kind:'action', resolution, ...(hitOutcome ? {hitOutcome} : {}), ...(phaseBlade === undefined ? {} : {phaseBlade})} : tab === 'spells' ? {kind:'spell', resolution, ...(fields ? {fields} : {})} : {kind:'trait'});
+      if (this.stopped) return;
+      await this.reload();
+      if (result.campaignId === this.snapshot?.campaign.id && result.characterId === id) {
+        if (result.manual) this.manualModes.set(id!, result.manual); else this.manualModes.delete(id!);
+        if (result.armed) this.armed.add(id!); else this.armed.delete(id!);
+        const latest=this.resolutionUpdates.get(operationKey);
+        // A native result may arrive while the request's snapshot is being reloaded.
+        // The event state is newer than the captured submission response.
+        if(latest===previousUpdate){
+          if(tab==='actions'){if(result.actionState)this.actionResolutions.set(id+':'+entityId,result.actionState);else this.actionResolutions.delete(id+':'+entityId);}
+          if (tab === 'spells') { if(result.spellState)this.spellResolutions.set(id + ':' + entityId, result.spellState);else this.spellResolutions.delete(id + ':' + entityId); }
+        }
+        this.message = latest!==previousUpdate?latest?.message??'':result.message;
+      }
+    } catch (error) { if (!this.stopped) this.message = error instanceof Error ? error.message : String(error); }
+    finally {
+      this.busy = false;
+      if (!this.stopped) {
+        this.renderPreservingReadingState();
+        const control = tab === 'spells'
+          ? [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-spell-resolution]')].find(button => button.dataset.nextSpellId === entityId && button.dataset.nextSpellResolution !== 'launch' && !button.disabled)
+            ?? [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-spell-resolution="launch"]')].find(button => button.dataset.nextSpellId === entityId && !button.disabled)
+          : [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-action-resolution]')].find(button => button.dataset.nextActionId === entityId && button.dataset.nextActionResolution !== 'cancel' && !button.disabled);
+        (control ?? [...this.root.querySelectorAll<HTMLElement>('[data-next-spell-status]')].find(node=>tab==='spells'&&node.dataset.nextSpellStatus===entityId)
+          ?? [...this.root.querySelectorAll<HTMLElement>('[data-next-action-status]')].find(node=>tab==='actions'&&node.dataset.nextActionStatus===entityId)
+          ?? [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-workspace]')].find(button => button.dataset.nextWorkspace === (tab === 'spells' ? 'prepare:' : 'resource:') + entityId))?.focus({preventScroll:true});
+      }
+    }
+  }
+
+  private hasPending(id:string):boolean{return [this.actionResolutions,this.spellResolutions,this.equipmentResolutions].some(map=>[...map.keys()].some(key=>key.startsWith(id+':')));}
+  private async performEquipment(button:HTMLButtonElement):Promise<void>{
+    const c=this.snapshot?.campaign.characters[this.selectedCharacterId??''];if(!c||this.busy||this.stopped||!this.options.workspace)return;
+    if([this.actionResolutions,this.spellResolutions].some(map=>[...map.keys()].some(key=>key.startsWith(c.id+':')))){this.message='Terminá el ataque o conjuro pendiente antes de cambiar o usar el objeto.';this.renderPreservingReadingState();return;}
+    const itemId=button.dataset.nextItem!,context=button.closest<HTMLElement>('[data-next-feature-context],[data-next-item-context]')??button.closest<HTMLElement>('[data-next-item-card]');
+    const command:EquipmentCommand={operation:button.dataset.nextItemOperation as EquipmentCommand['operation'],...(button.dataset.nextFeature?{featureId:button.dataset.nextFeature}:{})};
+    for(const field of context?.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-item-field]')??[]){const key=field.dataset.itemField!;const value=field instanceof HTMLInputElement&&field.type==='checkbox'?field.checked:field.value;(command as unknown as Record<string,unknown>)[key]=['amount','slotLevel','day','hours','altitude','seconds','distance','rounds','attackBonus','saveDc','abilityModifier'].includes(key)?value===''?undefined:Number(value):value;}
+    if(button.dataset.itemOptionKey)(command as unknown as Record<string,unknown>)[button.dataset.itemOptionKey]=button.dataset.itemOption;
+    const key=c.id+':'+itemId,previous=this.equipmentUpdates.get(key);this.busy=true;this.message='';this.renderPreservingReadingState();
+    try{const result=await this.options.workspace.perform({characterId:c.id,entityId:itemId,tab:'inventory',mode:'play',purpose:'inventory',title:'',manual:this.manualModes.get(c.id)??null,armed:this.armed.has(c.id)},{kind:'equipment',command});await this.reload();if(this.stopped)return;if(result.campaignId===this.snapshot?.campaign.id)this.message=this.equipmentUpdates.get(key)===previous?result.message:this.equipmentUpdates.get(key)?.message??'';}
+    catch(error){if(!this.stopped)this.message=error instanceof Error?error.message:String(error);}
+    finally{this.busy=false;if(!this.stopped){this.renderPreservingReadingState();const card=[...this.root.querySelectorAll<HTMLElement>('[data-next-item-card],[data-next-item-context]')].find(card=>(card.dataset.nextItemCard??card.dataset.nextItemContext)===itemId);card?.querySelector<HTMLElement>('[data-next-item-operation="next"]:not(:disabled),[data-next-item-status],[data-next-item-operation]:not(:disabled)')?.focus({preventScroll:true});}}
+  }
+  private interaction(): SheetInteraction { return { enabled:!!this.options.play, operational:!!this.options.workspace, busy:this.busy, armed:this.armed.has(this.selectedCharacterId??''), manual:this.manualModes.get(this.selectedCharacterId??'')??null, actionResolutions:this.actionResolutions, spellResolutions:this.spellResolutions,equipmentResolutions:this.equipmentResolutions,recipients:Object.values(this.snapshot?.campaign.characters??{}) }; }
   private focusPlay(action:string):void { [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-play]')].find(button=>button.dataset.nextPlay===action&&!button.disabled)?.focus({preventScroll:true}); }
 
   private async playAction(action:string,amount?:number,color?:string):Promise<void> {
@@ -173,6 +432,12 @@ export class NextApp {
     try {
       if(action==='inspiration'){await resource({kind:'toggle-inspiration'});this.armed.delete(id);}
       else if(action==='heal'){if(!Number.isSafeInteger(amount)||amount!<1)throw new Error('Ingresá una cantidad entera positiva.');await resource({kind:'heal',amount:amount!});}
+      else if(kind==='condition'){
+        const active=c.combat.conditions.find(condition=>condition.key===key),choice=conditionChoices.find(condition=>condition.key===key);
+        if(active)await resource({kind:'remove-condition',conditionId:active.id});
+        else if(choice)await resource({kind:'add-condition',key:choice.key,label:choice.label,level:null});
+        else throw new Error('Condición desconocida.');
+      }
       else if(kind==='death'){
         if(c.combat.hitPoints.current>0)throw new Error('Las salvaciones de muerte solo se gestionan con 0 PG.');
         if(key==='reset')await resource({kind:'set-death-saves',successes:0,failures:0});
@@ -219,8 +484,16 @@ export class NextApp {
   }
 
   private accept(snapshot: CampaignSnapshot | null): void {
-    if(this.snapshot?.campaign.id!==snapshot?.campaign.id){this.armed.clear();this.manualModes.clear();}
+    this.loading=false;
+    if(this.snapshot?.campaign.id!==snapshot?.campaign.id){this.armed.clear();this.manualModes.clear();this.actionResolutions.clear();this.spellResolutions.clear();this.resolutionUpdates.clear();this.equipmentResolutions.clear();this.equipmentUpdates.clear();this.spellChoices.clear();}
     for(const id of this.armed)if(!snapshot?.campaign.characters[id]?.combat.inspiration)this.armed.delete(id);
+    if (this.filterCampaign !== (snapshot?.campaign.id ?? null)) {
+      this.saveFilters();
+      this.filterCampaign = snapshot?.campaign.id ?? null;
+      this.actionFilters = restoreListPreferences(this.preferences, this.filterKey('actions'), defaultActionFilters());
+      this.spellFilters = restoreListPreferences(this.preferences, this.filterKey('spells'), defaultSpellFilters());
+      this.equipmentFilters = restoreListPreferences(this.preferences, this.filterKey('equipment'), defaultEquipmentFilters());
+    }
     this.snapshot = snapshot;
     this.message = "";
     if (!this.selectedEncounterId || !snapshot?.campaign.encounters[this.selectedEncounterId]) {
@@ -231,6 +504,19 @@ export class NextApp {
       const remembered = snapshot ? this.preferences.lastCharacterId(snapshot.campaign.id) : null;
       this.selectedCharacterId = characters.find(character => character.id === remembered)?.id ?? characters[0]?.id ?? null;
     }
+    this.renderPreservingReadingState();
+  }
+
+  private filterKey(scope: string): string { return `next:lists:${this.options.role}:${this.filterCampaign ?? 'none'}:${scope}`; }
+  private saveFilters(): void {
+    if (!this.filterCampaign) return;
+    for (const scope of ['actions', 'spells', 'equipment']) rememberListPreferences(this.preferences, this.filterKey(scope), this.listFilters(scope)!);
+  }
+
+  private renderPreservingReadingState(): void {
+    const itemFields=[...this.root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-item-field]')].map(field=>({item:field.closest<HTMLElement>('[data-next-item-context]')?.dataset.nextItemContext,feature:field.closest<HTMLElement>('[data-next-feature-context]')?.dataset.nextFeatureContext,key:field.dataset.itemField,value:field.value,checked:(field as HTMLInputElement).checked}));
+    const weaponFields = [...this.root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-next-weapon-action]')].map(field => ({id: field.dataset.nextWeaponAction, phase: field.hasAttribute('data-next-phase-blade'), value: field.value, checked: (field as HTMLInputElement).checked}));
+    const filterScroll = new Map([...this.root.querySelectorAll<HTMLElement>('.nf-editor:not([hidden])')].map(editor=>[editor.id,editor.scrollTop]));
     // Preserve expanded descriptions and reading position during live updates.
     const expanded = new Set([...this.root.querySelectorAll<HTMLDetailsElement>("details[data-next-detail][open]")].map(node => node.dataset.nextDetail));
     const scroll = this.root.ownerDocument.scrollingElement?.scrollTop ?? 0;
@@ -242,7 +528,20 @@ export class NextApp {
     const focusDetail = focused?.closest<HTMLDetailsElement>("details[data-next-detail]")?.dataset.nextDetail;
     const focusStatistic = focused?.dataset.nextFocus;
     const focusConditions = focused?.hasAttribute("data-next-conditions");
+    const focusActionQuery = focused?.hasAttribute('data-next-action-query');
+    const actionCursor = focusActionQuery ? (focused as HTMLInputElement).selectionStart : null;
+    const focusSpellQuery = focused?.hasAttribute('data-next-spell-query');
+    const spellCursor = focusSpellQuery ? (focused as HTMLInputElement).selectionStart : null;
+    const focusEquipmentQuery = focused?.hasAttribute('data-next-equipment-query');
+    const focusCharacterSection=focused?.dataset.nextCharacterSection;
+    const equipmentCursor = focusEquipmentQuery ? (focused as HTMLInputElement).selectionStart : null;
     this.render();
+    for(const saved of itemFields){const field=[...this.root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-item-field]')].find(field=>field.dataset.itemField===saved.key&&field.closest<HTMLElement>('[data-next-item-context]')?.dataset.nextItemContext===saved.item&&field.closest<HTMLElement>('[data-next-feature-context]')?.dataset.nextFeatureContext===saved.feature);if(field){field.value=saved.value;if(field instanceof HTMLInputElement)field.checked=saved.checked;}}
+    for (const saved of weaponFields) {
+      const field = [...this.root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-next-weapon-action]')].find(field => field.dataset.nextWeaponAction === saved.id && field.hasAttribute('data-next-phase-blade') === saved.phase);
+      if (field) { field.value = saved.value; if (saved.phase) (field as HTMLInputElement).checked = saved.checked; }
+    }
+    for(const editor of this.root.querySelectorAll<HTMLElement>('.nf-editor:not([hidden])'))editor.scrollTop=filterScroll.get(editor.id)??0;
     for (const node of this.root.querySelectorAll<HTMLDetailsElement>("details[data-next-detail]")) node.open = expanded.has(node.dataset.nextDetail);
     if (focusSection) this.root.querySelector<HTMLButtonElement>(`[data-next-section="${focusSection}"]`)?.focus({ preventScroll: true });
     if (focusCharacter) this.root.querySelector<HTMLSelectElement>("#character-title-select")?.focus({ preventScroll: true });
@@ -250,18 +549,22 @@ export class NextApp {
     if (focusDetail) [...this.root.querySelectorAll<HTMLDetailsElement>("details[data-next-detail]")].find(node => node.dataset.nextDetail === focusDetail)?.querySelector("summary")?.focus({ preventScroll: true });
     if (focusStatistic) [...this.root.querySelectorAll<HTMLElement>("[data-next-focus]")].find(node => node.dataset.nextFocus === focusStatistic)?.focus({ preventScroll: true });
     if (focusConditions) this.root.querySelector<HTMLButtonElement>("[data-next-conditions]")?.focus({ preventScroll: true });
+    if (focusActionQuery) {const input=this.root.querySelector<HTMLInputElement>('[data-next-action-query]');input?.focus({preventScroll:true});input?.setSelectionRange(actionCursor,actionCursor);}
+    if (focusSpellQuery) {const input=this.root.querySelector<HTMLInputElement>('[data-next-spell-query]');input?.focus({preventScroll:true});input?.setSelectionRange(spellCursor,spellCursor);}
+    if (focusEquipmentQuery) {const input=this.root.querySelector<HTMLInputElement>('[data-next-equipment-query]');input?.focus({preventScroll:true});input?.setSelectionRange(equipmentCursor,equipmentCursor);}
+    if (focusCharacterSection) this.root.querySelector<HTMLButtonElement>(`[data-next-character-section="${focusCharacterSection}"]`)?.focus({preventScroll:true});
     if (this.root.ownerDocument.scrollingElement) this.root.ownerDocument.scrollingElement.scrollTop = scroll;
   }
 
   private characters(): CharacterV2[] {
-    return Object.values(this.snapshot?.campaign.characters ?? {}).filter(character => this.options.role === "gm" || !character.archived)
+    return Object.values(this.snapshot?.campaign.characters ?? {}).filter(character => this.options.role === "gm" || this.options.allowArchivedCharacters || !character.archived)
       .sort((left, right) => left.name.localeCompare(right.name, "es"));
   }
 
   private sections(): readonly (readonly [string, string])[] {
     return this.options.role === "gm"
-      ? [["combat", "Combate"], ["characters", "Personajes"], ["content", "Contenido"], ["more", "Más"]]
-      : [["sheet", "Ficha"], ["turn", "Turno"], ["equipment", "Equipo"], ["more", "Más"]];
+      ? [["combat", "Combate"], ["characters", "Personajes"], ["content", "Contenido"], ["notes", "Notas"], ["more", "Más"]]
+      : this.options.workspace?[["sheet","Ficha"],["actions","Acciones"],["spells","Conjuros"],["equipment","Equipo"],["notes","Notas"],["more","Más"]]:[["sheet", "Ficha"], ["turn", "Turno"], ["equipment", "Equipo"], ["notes", "Notas"], ["more", "Más"]];
   }
 
   private detail(id: string, title: string, description: string, meta = ""): string {
@@ -269,32 +572,24 @@ export class NextApp {
   }
 
   private characterContent(character: CharacterV2): string {
-    if (this.section === "equipment") return `<h2>Equipo personal</h2>${character.inventory.length
-      ? character.inventory.map(original => { const item = unidentifiedItemView(original); return this.detail(item.id, `${item.name} ×${item.quantity}`, item.description,
-        [item.equipped ? "Equipado" : "En inventario", item.attuned ? "Sintonizado" : "", !itemIsIdentified(original) ? "Sin identificar" : ""].filter(Boolean).join(" · ")); }).join("")
-      : "<p>No hay objetos en el inventario.</p>"}`;
-    if (this.section === "sheet" || this.section === "characters") {
+    const section=this.options.role==='gm'&&this.section==='characters'?this.characterSection:this.section;
+    if(section==='actions')return characterActions(character,this.actionFilters,this.interaction());
+    if(section==='spells')return characterSpells(character,this.spellFilters,this.interaction());
+    if (section === "equipment") return characterEquipment(character,this.equipmentFilters,this.interaction());
+    if (section === "sheet" || section === "characters") {
       return characterSheetContent(character, this.expandedConditions.has(character.id),this.interaction());
     }
-    if (this.section === "more") return `<h2>Notas del personaje</h2>${character.notes.flatMap(group => group.notes).map(note => this.detail(note.id, note.title, note.content)).join("") || "<p>Sin notas registradas.</p>"}<p class="next-meta">Progresión, extras, biblioteca y edición siguen disponibles en la interfaz actual.</p>`;
-    const hiddenItems = new Set(character.inventory.filter(item => !itemIsIdentified(item)).map(item => item.id));
-    const actions = character.actions.filter(action => !action.inventoryItemId || !hiddenItems.has(action.inventoryItemId));
-    const spells = character.spellcasting.spells.filter(spell => ![...hiddenItems].some(id => spell.casting?.source.startsWith(`inventory:${id}:`)));
-    return `<h2>Acciones y conjuros</h2><p class="next-meta">Consulta de lo registrado en tu ficha. Tiradas, uso de recursos y lanzamiento siguen en la interfaz actual.</p>
-      <h3>Acciones</h3>${actions.map(action => this.detail(action.id, action.name, action.description, [action.activation, action.reach].filter(Boolean).join(" · "))).join("") || "<p>Sin acciones registradas.</p>"}
-      <h3>Conjuros</h3>${spells.map(spell => {
-        const preparation = spellPersonalInfo(character, spell).preparation === "unnecessary"
-          ? "No requiere preparación" : spell.prepared ? "Preparado" : "No preparado";
-        return this.detail(spell.id, spell.name, spell.definition?.description ?? "", `${spell.level === 0 ? "Truco" : `Nivel ${spell.level}`} · ${preparation}`);
-      }).join("") || "<p>Sin conjuros registrados.</p>"}`;
+    if (section === "more") return `<h2>Personaje</h2>${this.options.workspace?`<div class="ns-workspace-links">${([['traits','Rasgos y recursos','sparkles'],['progression','Progresión','trending-up'],['initiative','Iniciativa','dices'],['edit-notes','Notas del personaje','notebook'],['extras','Extras','paw-print'],['interactions','Comerciantes','store'],['edit','Editar ficha','pencil'],['lore','Campaña','library']] as const).map(([code,label,icon])=>workspaceControl(character,this.interaction(),code,label,icon)).join('')}</div>`:''}<h3>Notas del personaje</h3>${character.notes.flatMap(group => group.notes).map(note => this.detail(note.id, note.title, note.content)).join("") || "<p>Sin notas registradas.</p>"}${this.options.workspace?'':'<p class="next-meta">Progresión, extras, biblioteca y edición siguen disponibles en la interfaz actual.</p>'}`;
+    return `${characterActions(character, this.actionFilters,this.interaction())}${characterSpells(character,this.spellFilters,this.interaction())}`;
   }
 
   private gmContent(): string {
+    if(this.options.workspace&&['content','more'].includes(this.section))return `<h2>${this.section==='content'?'Contenido de campaña':'Campaña y herramientas'}</h2><button type="button" class="ns-operation" data-next-workspace="gm" ${this.busy?'disabled':''}>Abrir controles de campaña</button>`;
     if (this.section === "content") return "<h2>Contenido de campaña</h2><p>La consulta y edición de monstruos, objetos, conjuros y comerciantes continúa en la interfaz actual.</p>";
     if (this.section === "more") return "<h2>Campaña y herramientas</h2><p>Las notas del GM, tablas, biblioteca y ajustes continúan en la interfaz actual.</p>";
     const encounters = Object.values(this.snapshot?.campaign.encounters ?? {});
     const encounter = encounters.find(entry => entry.id === this.selectedEncounterId);
-    return `<h2>Combate guardado</h2><p class="next-meta">Esta vista consulta el estado guardado. No controla ni sincroniza la cola nativa de TaleSpire.</p>
+    return `<h2>${this.options.workspace?'Combate':'Combate guardado'}</h2>${this.options.workspace?`<button type="button" class="ns-operation" data-next-workspace="gm" ${this.busy?'disabled':''}>Gestionar combate y cola de iniciativa</button>`:'<p class="next-meta">Esta vista consulta el estado guardado. No controla ni sincroniza la cola nativa de TaleSpire.</p>'}
       ${encounters.length > 1 ? `<label>Encuentro consultado<select data-next-encounter>${encounters.map(entry => `<option value="${escape(entry.id)}" ${entry.id === this.selectedEncounterId ? "selected" : ""}>${escape(entry.name)}</option>`).join("")}</select></label>` : ""}
       ${encounter ? `<section class="next-encounter"><div class="next-section-heading"><h3>${escape(encounter.name)}</h3><span class="next-meta">${encounter.combatants.length} combatientes</span></div>
       <ol class="next-combat-list">${[...encounter.combatants].sort((a, b) => a.order - b.order).map(combatant => `<li class="${combatant.id === encounter.activeCombatantId ? "next-current-combatant" : ""}">
@@ -304,19 +599,45 @@ export class NextApp {
   }
 
   private render(): void {
+    this.playerNotes.beforeParentRender();
+    this.saveFilters();
+    const inline = this.root.querySelector<HTMLDialogElement>('[data-next-inline-workspace]');
+    const inlineCode = inline?.parentElement?.querySelector<HTMLElement>('[data-next-workspace]')?.dataset.nextWorkspace;
+    const inlineFocus = inline?.querySelector('.next-workspace-body')?.firstElementChild?.shadowRoot?.activeElement as HTMLElement | null;
+    inline?.remove();
     this.tooltips?.hide();
     const characters = this.characters();
-    const character = characters.find(entry => entry.id === this.selectedCharacterId);
+    const storedCharacter = characters.find(entry => entry.id === this.selectedCharacterId);
+    const character=storedCharacter?playCharacter(storedCharacter,this.spellCatalog):undefined;
     const showCharacter = this.options.role === "player" || this.section === "characters";
     const theme = this.root.ownerDocument.documentElement.dataset.v2Theme === "light" ? "light" : "dark";
     this.root.innerHTML = `<section class="next-interface" aria-busy="${this.busy}" style="${character ? uiAccentStyle(character.color, theme) : ""}">
-      <p class="next-preview-notice">${this.options.play?'Nueva · piloto de Ficha. Equipo, acciones y edición general continúan en Actual.':'Vista previa de consulta · Volvé a Actual para jugar o editar.'}</p>
+      ${this.options.workspace?'':`<p class="next-preview-notice">${this.options.play?'Nueva · piloto de Ficha. Equipo, acciones y edición general continúan en Actual.':'Vista previa de consulta · Volvé a Actual para jugar o editar.'}</p>`}
       <header><h1 class="ns-sr-only">${this.options.role === "gm" ? "Control GM" : "Ficha de personaje"}</h1>
       ${character ? characterIdentityHeader(character, characters,this.interaction()) : ""}</header>
       <nav aria-label="Secciones de la nueva interfaz">${this.sections().map(([id, label]) => `<button type="button" data-next-section="${id}" aria-pressed="${id === this.section}">${label}</button>`).join("")}</nav>
-      ${this.message ? `<p role="status">${escape(this.message)}</p>` : ""}
-      <section class="next-content" aria-label="Contenido de consulta">${!this.snapshot ? "<h2>No hay campaña cargada</h2><p>Volvé a la interfaz actual para crear o seleccionar una campaña.</p>" : showCharacter ? character ? this.characterContent(character) : "<h2>No hay personajes disponibles</h2><p>La creación de personajes sigue en la interfaz actual.</p>" : this.gmContent()}</section>
+      ${this.contentError?`<p role="status">${escape(this.contentError)}</p>`:""}${this.message ? `<p role="status">${escape(this.message)}</p>` : ""}
+      ${this.options.workspace&&this.options.role==='gm'&&this.section==='characters'?`<nav class="ns-character-sections" aria-label="Secciones del personaje">${[['sheet','Ficha'],['actions','Acciones'],['spells','Conjuros'],['equipment','Equipo'],['more','Más']].map(([id,label])=>`<button type="button" data-next-character-section="${id}" aria-pressed="${this.characterSection===id}">${label}</button>`).join('')}</nav>`:''}
+      <section class="next-content" aria-label="${this.options.workspace?'Contenido de campaña':'Contenido de consulta'}">${this.loading?'<p role="status">Cargando campaña…</p>':!this.snapshot ? this.options.workspace?'<h2>No hay campaña cargada</h2><button type="button" data-next-workspace="create">Crear campaña o personaje</button>':"<h2>No hay campaña cargada</h2><p>Volvé a la interfaz actual para crear o seleccionar una campaña.</p>" : this.section==='notes' ? '<div data-player-notes></div>' : showCharacter ? character ? this.characterContent(character) : this.options.workspace?'<h2>No hay personajes disponibles</h2><button type="button" data-next-workspace="create">Crear personaje</button>':"<h2>No hay personajes disponibles</h2><p>La creación de personajes sigue en la interfaz actual.</p>" : this.gmContent()}</section>
     </section>`;
+    if (inline) {
+      const anchor = [...this.root.querySelectorAll<HTMLElement>('[data-next-workspace]')].find(button => button.dataset.nextWorkspace === inlineCode)?.closest('.na-card,.ns-resource');
+      (anchor ?? this.root.querySelector('.next-content'))?.append(inline);
+      inlineFocus?.focus({preventScroll:true});
+    }
+    syncListFilterCheckboxes(this.root);
+    for (const card of this.root.querySelectorAll<HTMLElement>('[data-next-spell-card]')) {
+      const choices = this.spellChoices.get(this.selectedCharacterId + ':' + card.dataset.nextSpellCard);
+      if (choices) applySpellCastFields(card, choices);
+      const castLevel=card.querySelector<HTMLSelectElement>('[data-cast-slot-level]');
+      if(castLevel)castLevel.title=castLevel.selectedOptions[0]?.title??'Nivel y modo de lanzamiento';
+      for (const field of card.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
+        const key = [...field.attributes].find(attribute => attribute.name.startsWith('data-'))?.name ?? '';
+        field.dataset.nextFocus = `spell:${card.dataset.nextSpellCard}:${key}`;
+        field.disabled ||= this.busy || !character || character.combat.hitPoints.current <= 0 || this.spellResolutions.has(this.selectedCharacterId + ':' + card.dataset.nextSpellCard);
+      }
+    }
+    const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     this.tooltips?.afterRender();
     for(const details of this.root.querySelectorAll<HTMLDetailsElement>('.ns-level-details'))details.addEventListener('toggle',()=>{if(details.isConnected&&details.open)this.tooltips?.hide();});
     this.relayout();

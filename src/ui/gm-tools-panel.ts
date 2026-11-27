@@ -146,6 +146,8 @@ export class GmToolsPanel {
   private showContentDescriptions = true;
   private readonly expandedShopDescriptions = new Set<string>();
 
+  hasPendingChanges():boolean{return this.savingContent||this.formDrafts.hasAny();}
+
   constructor(
     private readonly root: HTMLElement,
     private readonly runtime: GmToolsRuntime,

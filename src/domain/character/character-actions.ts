@@ -7,6 +7,8 @@ import {
 import { CharacterRevisionConflictError } from "./edit-character";
 import {
   CharacterActionV2Schema,
+  CharacterActionSettingsSchema,
+  type CharacterActionSettings,
   type CharacterActionV2,
 } from "./character-action-model";
 
@@ -58,4 +60,11 @@ export function removeCharacterAction(
     revision: character.revision + 1,
     metadata: { ...character.metadata, updatedAt },
   });
+}
+
+/** Personal attack settings never alter the source action or its linked equipment. */
+export function setCharacterActionSettings(input:CharacterV2,actionId:string,settings:CharacterActionSettings,options:{expectedRevision:number;updatedAt:string}):CharacterV2 {
+  const action=input.actions.find(action=>action.id===actionId);
+  if(!action)throw new Error('La acción ya no está disponible.');
+  return upsertCharacterAction(input,{...action,...CharacterActionSettingsSchema.parse(settings)},options);
 }

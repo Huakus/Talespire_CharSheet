@@ -1,8 +1,19 @@
 {
-  "_character-builder-DSnCd6PQ.js": {
-    "file": "assets/character-builder-DSnCd6PQ.js",
+  "_browser-app-D0AIJxIL.js": {
+    "file": "assets/browser-app-D0AIJxIL.js",
+    "name": "browser-app",
+    "imports": [
+      "_rogue-builder-NMg9mQqE.js",
+      "v2.html",
+      "_character-builder-CIWQVyPJ.js",
+      "_theme-CcaPurzQ.js"
+    ]
+  },
+  "_character-builder-CIWQVyPJ.js": {
+    "file": "assets/character-builder-CIWQVyPJ.js",
     "name": "character-builder",
     "imports": [
+      "_rogue-builder-NMg9mQqE.js",
       "v2.html"
     ],
     "css": [
@@ -13,48 +24,102 @@
     "file": "assets/character-builder-Dq0ZihZs.css",
     "src": "_character-builder-Dq0ZihZs.css"
   },
-  "_theme-DaBvjjsE.js": {
-    "file": "assets/theme-DaBvjjsE.js",
+  "_next-equipment-runtime-CtHaVdvs.js": {
+    "file": "assets/next-equipment-runtime-CtHaVdvs.js",
+    "name": "next-equipment-runtime",
+    "imports": [
+      "_rogue-builder-NMg9mQqE.js",
+      "v2.html",
+      "_theme-CcaPurzQ.js"
+    ]
+  },
+  "_rogue-builder-NMg9mQqE.js": {
+    "file": "assets/rogue-builder-NMg9mQqE.js",
+    "name": "rogue-builder"
+  },
+  "_theme-CcaPurzQ.js": {
+    "file": "assets/theme-CcaPurzQ.js",
     "name": "theme",
     "imports": [
+      "_rogue-builder-NMg9mQqE.js",
       "v2.html"
     ]
   },
+  "src/styles.css?inline": {
+    "file": "assets/styles-D2tnbr7E.js",
+    "name": "styles",
+    "src": "src/styles.css?inline",
+    "isDynamicEntry": true
+  },
   "src/ui/classic-views.ts": {
-    "file": "assets/classic-views-CnjFhmr8.js",
+    "file": "assets/classic-views-DmJlPdtX.js",
     "name": "classic-views",
     "src": "src/ui/classic-views.ts",
     "isDynamicEntry": true,
     "imports": [
-      "v2.html",
-      "_character-builder-DSnCd6PQ.js",
-      "_theme-DaBvjjsE.js"
+      "_browser-app-D0AIJxIL.js",
+      "src/ui/gm-app.ts"
     ],
     "css": [
-      "assets/classic-views-CCT9_I51.css"
+      "assets/classic-views-CvvlsBcD.css"
+    ]
+  },
+  "src/ui/gm-app.ts": {
+    "file": "assets/gm-app-OCx3RgGz.js",
+    "name": "gm-app",
+    "src": "src/ui/gm-app.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rogue-builder-NMg9mQqE.js",
+      "v2.html",
+      "_browser-app-D0AIJxIL.js",
+      "_theme-CcaPurzQ.js"
     ]
   },
   "src/ui/next/next-views.ts": {
-    "file": "assets/next-views-CLKPATI4.js",
+    "file": "assets/next-views-CJKAzwfc.js",
     "name": "next-views",
     "src": "src/ui/next/next-views.ts",
     "isDynamicEntry": true,
     "imports": [
+      "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_theme-DaBvjjsE.js"
+      "_theme-CcaPurzQ.js",
+      "_next-equipment-runtime-CtHaVdvs.js"
     ],
     "dynamicImports": [
-      "_character-builder-DSnCd6PQ.js"
+      "_character-builder-CIWQVyPJ.js",
+      "src/ui/next/next-workspace.ts"
     ],
     "css": [
-      "assets/next-views-Cfpl4ssM.css"
+      "assets/next-views-DaP5IY30.css"
+    ]
+  },
+  "src/ui/next/next-workspace.ts": {
+    "file": "assets/next-workspace-Bq3hzC88.js",
+    "name": "next-workspace",
+    "src": "src/ui/next/next-workspace.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rogue-builder-NMg9mQqE.js",
+      "v2.html",
+      "_browser-app-D0AIJxIL.js",
+      "_theme-CcaPurzQ.js",
+      "_next-equipment-runtime-CtHaVdvs.js"
+    ],
+    "dynamicImports": [
+      "src/ui/gm-app.ts",
+      "src/styles.css?inline"
     ]
   },
   "v2.html": {
-    "file": "assets/v2-BWDzpDJB.js",
+    "file": "assets/v2-B9XKwAe_.js",
     "name": "v2",
     "src": "v2.html",
     "isEntry": true,
+    "imports": [
+      "_rogue-builder-NMg9mQqE.js"
+    ],
     "dynamicImports": [
       "src/ui/classic-views.ts",
       "src/ui/next/next-views.ts"

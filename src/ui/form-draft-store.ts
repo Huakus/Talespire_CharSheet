@@ -11,6 +11,7 @@ function inputControl(control: DraftControl): HTMLInputElement | null {
 
 export class FormDraftStore {
   private readonly drafts = new Map<string, Map<string, DraftValue[]>>();
+  hasAny():boolean{return this.drafts.size>0;}
 
   has(key: string): boolean {
     return this.drafts.has(key);

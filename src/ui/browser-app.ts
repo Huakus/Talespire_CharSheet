@@ -1,6 +1,15 @@
+import {CampaignPlayerNotesPanel} from './campaign-player-notes';
+import { SpellExecutions, ResolutionExecutions, type ResolutionAttempt, type SpellAttempt } from './spell-execution';
+import { spellCastPlan } from './spell-cast-plan';
+import type { DiceRollResult } from '../application/ports/dice-roller';
+import { spellCastControls, applySpellCastFields } from './spell-cast-controls';
+import type { NextDirectCommand, NextDirectResult } from './next/next-workspace-contract';
+import { spellLaunchState } from './spell-launch-state';
+import { renderSaveDifficulty } from './save-difficulty';
+import { renderDamageTypes } from './damage-types';
 import { experienceProgress, inspiredRollMode, combineRollModes, toggleManualRollMode, toggleManualRollModeLock, consumeManualRollMode, applyCheckConditionDice, type ManualRollModeState, type ManualRollMode } from "./character-play-controls";
 export { experienceProgress, inspiredRollMode, combineRollModes, toggleManualRollMode, toggleManualRollModeLock, consumeManualRollMode, type ManualRollModeState } from "./character-play-controls";
-import { itemIsIdentified, unidentifiedItemView } from "../domain/equipment/equipment-identification";
+import { itemIsIdentified, unidentifiedItemView, unidentifiedItemName } from "../domain/equipment/equipment-identification";
 import { bindInventoryDescriptions, renderCollapsibleInventoryDescription, renderInventoryRichText } from "./inventory-description-view";
 import { renderMartialPanel,bindMartialPanel } from "./martial-play-panel";
 import { confirmAction } from "./confirm-action";
@@ -15,7 +24,7 @@ import { projectActionRollMode } from "../domain/character/character-projection"
 import { renderRoguePanel,bindRoguePanel } from "./rogue-play-panel";
 import { rogueSkillMinimum } from "../domain/character/rogue-play";
 import { renderClericPanel,bindClericPanel } from "./cleric-play-panel";
-import { localizedCharacter,localizedManagedSpell,localizedSpellDefinition } from "./localized-spells";
+import { localizedCharacter,localizedManagedSpell,localizedSpellDefinition,playSpellCatalog,resolvePlaySpell } from "./localized-spells";
 import { SPELL_ABILITY_LABELS, SPELL_PREPARATION_LABELS, spellPersonalInfo, type SpellPersonalFacet } from "./spell-casting-filters";
 import { PHB_SPELLS } from "../domain/character/phb-spells";
 import { itemSpellState } from "../domain/character/item-spells";
@@ -180,6 +189,10 @@ import {
 import { normalizeRollShortcut } from "../domain/dice/dice-expression";
 
 export interface BrowserAppRuntime {
+  actionExecutionChanged?: (update: import('./next/next-workspace-contract').NextSpellUpdate) => void;
+  spellExecutionChanged?: (update: import('./next/next-workspace-contract').NextSpellUpdate) => void;
+  subscribeDiceCancellations?: (listener: (correlationId: string) => void) => () => void;
+  listPreferences?: import("./symbiote-preferences").SymbiotePreferences;
   allowArchivedCharacters?: boolean;
   canManageCharacters?: boolean;
   issueReporter?: CampaignIssueReporter;
@@ -213,6 +226,7 @@ export interface BrowserAppRuntime {
   saveMonster?: (monster: MonsterDefinition, previousKey?: string | null) => Promise<void>;
   executeMerchantTrade?: (command: CampaignMerchantTradeCommand) => Promise<void>;
   loreReader?: CampaignLoreReader;
+  playerNotes?: import('../application/ports/campaign-player-notes').CampaignPlayerNotes;
 }
 
 function escapeHtml(value: string): string {
@@ -327,8 +341,24 @@ const ABILITY_ABBREVIATIONS: Record<SaveKey, string> = {
   charisma: "CAR",
 };
 
-type CharacterSheetMode = "play" | "edit";
-type CharacterSheetTab =
+export type CharacterSheetMode = "play" | "edit";
+/** A presentation may reuse the character commands/forms without mounting the classic shell. */
+export interface CharacterPanelPresentation {
+  render(model: {
+    character: CharacterV2 | null;
+    tab: CharacterSheetTab;
+    mode: CharacterSheetMode;
+    purpose: string;
+    entityId?: string | undefined;
+    tabs: readonly { id: CharacterSheetTab; label: string }[];
+    content: string;
+    controls: string;
+    management: string;
+    message: { kind: "success" | "error"; text: string } | null;
+  }): string;
+  resources(character: CharacterV2, purpose?: string): string;
+}
+export type CharacterSheetTab =
   | "summary"
   | "actions"
   | "spells"
@@ -394,24 +424,6 @@ function spellSchoolTone(value: string): string {
   if (school.includes("ilus") || school.includes("illus")) return "illusion";
   if (school.includes("nigrom") || school.includes("necrom")) return "necromancy";
   if (school.includes("transmut")) return "transmutation";
-  return "neutral";
-}
-
-function spellDamageTone(value: string): string {
-  const damage = normalizedSearchText(value);
-  if (damage.includes("acid") || damage.includes("acido")) return "acid";
-  if (damage.includes("contund") || damage.includes("bludgeon")) return "bludgeoning";
-  if (damage.includes("frio") || damage.includes("cold")) return "cold";
-  if (damage.includes("fuego") || damage.includes("fire")) return "fire";
-  if (damage.includes("fuerza") || damage.includes("force")) return "force";
-  if (damage.includes("rayo") || damage.includes("relamp") || damage.includes("lightning")) return "lightning";
-  if (damage.includes("necrot") || damage.includes("necroti")) return "necrotic";
-  if (damage.includes("perfor") || damage.includes("pierc")) return "piercing";
-  if (damage.includes("veneno") || damage.includes("poison")) return "poison";
-  if (damage.includes("psiqu") || damage.includes("psychic")) return "psychic";
-  if (damage.includes("radiante") || damage.includes("radiant")) return "radiant";
-  if (damage.includes("cortante") || damage.includes("slash")) return "slashing";
-  if (damage.includes("trueno") || damage.includes("thunder")) return "thunder";
   return "neutral";
 }
 
@@ -658,6 +670,18 @@ export class BrowserApp {
   private expandedSpellDescriptions = new Set<string>();
   private armedInspirationCharacterIds = new Set<string>();
   private manualRollModes = new Map<string, ManualRollModeState>();
+  private readonly spellExecutions = new SpellExecutions((attempt, state) => {
+    this.runtime.spellExecutionChanged?.({campaignId:attempt.campaignId, characterId:attempt.characterId, entityId:attempt.spellId,
+      manual:this.manualRollModes.get(attempt.characterId) ?? null, armed:this.armedInspirationCharacterIds.has(attempt.characterId),
+      state, message:state?.error ?? (state?.stage.startsWith('waiting-') ? 'Esperando el resultado en TaleSpire…' : state ? '' : 'Lanzamiento registrado.')});
+  });
+  private readonly actionOutcomes = new Map<string, {hitOutcome?: WeaponHitOutcome; phaseBlade?: boolean}>();
+  private readonly actionExecutions = new ResolutionExecutions<ResolutionAttempt & {actionId:string}>((attempt,state)=>{
+    if(!state)this.actionOutcomes.delete(`${attempt.campaignId}:${attempt.characterId}:${attempt.actionId}`);
+    this.runtime.actionExecutionChanged?.({kind:'action',campaignId:attempt.campaignId,characterId:attempt.characterId,entityId:attempt.actionId,
+      manual:this.manualRollModes.get(attempt.characterId)??null,armed:this.armedInspirationCharacterIds.has(attempt.characterId),state,
+      message:state?.error??(state?.stage.startsWith('waiting-')?'Esperando el resultado en TaleSpire…':state?'':'Acción completada.')});
+  },'la acción');
   private combatExecutions = new Map<string, Set<CombatResolutionKind>>();
   private combatExecutionDamage = new Map<string, string>();
   private undoStacks = new Map<string, ReversibleAction[]>();
@@ -714,44 +738,51 @@ export class BrowserApp {
     if (value.kind === "error") this.unreadImportantNotifications += 1;
   }
 
+  private readonly playerNotes: CampaignPlayerNotesPanel;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly application: CampaignApplication,
     private readonly runtime: BrowserAppRuntime,
+    private readonly panelPresentation?: CharacterPanelPresentation,
   ) {
+    this.playerNotes = new CampaignPlayerNotesPanel(runtime.playerNotes);
     this.loreBrowser = runtime.loreReader ? new CampaignLoreBrowser(runtime.loreReader, () => this.render()) : null;
     if (this.activeSheetTab === "lore" && !this.loreBrowser) this.activeSheetTab = "summary";
   }
 
   async start(): Promise<void> {
+    const track=(stop:(()=>void)|undefined)=>{if(stop)this.stops.push(stop);};
     this.stops.push(subscribeAppConnectionStatus(() => this.refreshConnectionIndicators()));
     if (this.runtime.subscribeCampaignChanges) this.stops.push(this.runtime.subscribeCampaignChanges(snapshot => this.handleRemoteCampaignChange(snapshot)));
+    track(this.runtime.subscribeDiceCancellations?.(key => {this.spellExecutions.cancelTray(key);this.actionExecutions.cancelTray(key);}));
     const stopDice = this.runtime.subscribeDiceResults?.((result) => {
+      if (result.correlationId) {void this.spellExecutions.resolve(result.correlationId, result.total);void this.actionExecutions.resolve(result.correlationId, result.total);}
       if (result.purpose === "initiative" && result.characterId && result.encounterId && result.initiativeEpoch !== undefined && result.correlationId) {
         void this.saveRolledInitiative(result.characterId, result.total, { encounterId: result.encounterId, epoch: result.initiativeEpoch, rollId: result.correlationId });
       }
-      this.appendActionLog(`${result.name}: resultado ${result.total}`, "roll");
+      this.appendActionLog(`${result.name}: resultado ${result.total}`, "roll", result.characterId);
       if (this.pendingMerchantChallenges.has(result.name)) {
         void this.resolveMerchantChallenge(result.name, result.total);
         return;
       }
       this.render();
     });
-    this.runtime.subscribeCharacterSummaryRequests?.((request) => { void this.respondToCharacterSummaryRequest(request); });
-    this.runtime.subscribeInitiative?.((state) => {
+    track(this.runtime.subscribeCharacterSummaryRequests?.((request) => { void this.respondToCharacterSummaryRequest(request); }));
+    track(this.runtime.subscribeInitiative?.((state) => {
       this.initiativeState = state;
       this.render();
-    });
+    }));
     if (stopDice) this.stops.push(stopDice);
-    this.runtime.subscribeInitiativeDelivery?.((state) => { this.message = state; this.render(); });
-    this.runtime.subscribeTransportDiagnostics?.((state) => {
+    track(this.runtime.subscribeInitiativeDelivery?.((state) => { this.message = state; this.render(); }));
+    track(this.runtime.subscribeTransportDiagnostics?.((state) => {
       this.transportDiagnostics = state;
       this.render();
-    });
-    this.runtime.subscribeEncounterSync?.((state) => {
+    }));
+    track(this.runtime.subscribeEncounterSync?.((state) => {
       this.encounterSyncState = state;
       this.render();
-    });
+    }));
     if (this.runtime.loadCustomContent) {
       try {
         const content = await this.runtime.loadCustomContent();
@@ -763,32 +794,221 @@ export class BrowserApp {
         this.message = { kind: "error", text: `No se pudo cargar el contenido global: ${formatError(error)}` };
       }
     }
-    this.runtime.subscribeCustomContent?.((content) => {
+    track(this.runtime.subscribeCustomContent?.((content) => {
       this.customSpells = content.spells;
       this.customEquipment = content.equipment;
       this.customMonsters = content.monsters;
       this.render();
-    });
-    this.runtime.subscribeCustomContentChanges?.(() => { void this.refreshCustomContent(); });
+    }));
+    track(this.runtime.subscribeCustomContentChanges?.(() => { void this.refreshCustomContent(); }));
     await this.reload();
     void this.loreBrowser?.load();
     void this.runtime.requestCustomContent?.().catch(() => undefined);
     if (this.runtime.storageEventKey !== undefined) {
-      window.addEventListener("storage", (event) => {
-        if (event.key === this.runtime.storageEventKey) void this.handleLocalExternalChange();
-      });
+      const listener=(event:StorageEvent)=>{if(event.key===this.runtime.storageEventKey)void this.handleLocalExternalChange();};
+      window.addEventListener("storage",listener);
+      this.stops.push(()=>window.removeEventListener("storage",listener));
     }
   }
 
   private readonly stops: Array<() => void> = [];
+  private workspaceGuardInstalled=false;
+  private workspaceConflict=false;
+  private panelPurpose='';
+  private panelEntity: string | undefined;
+  private panelNavigation: Promise<void> = Promise.resolve();
+  private readonly guardWorkspaceEvent=(event:Event)=>{
+    const element=event.target as Element;
+    if(this.workspaceConflict&&(event.type==='submit'||event.type==='click'&&element.closest('button')&&!element.closest('[data-workspace-discard]'))){event.preventDefault();event.stopImmediatePropagation();return;}
+    const character=this.snapshot?.campaign.characters[this.selectedCharacterId??''];
+    if(!character||character.combat.hitPoints.current>0)return;
+    const target=event.target as Element,button=target.closest('button');
+    const permittedButton=button?.matches('[data-workspace-discard],[data-sheet-tab],[data-add-death-save],[data-reset-death-saves],[data-resource-action="heal"],[data-resource-action="death-saves"]');
+    const permittedField=target.matches('#character-select,#resource-amount,#death-successes,#death-failures');
+    if(event.type==='submit'||(event.type==='click'?button&&!permittedButton:!permittedField)){
+      event.preventDefault();event.stopImmediatePropagation();
+    }
+  };
+
+  /** Reuse the operational controller inside another presentation, without copying rules. */
+  async openWorkspaceContext(context: { characterId: string | null; tab: CharacterSheetTab; mode: CharacterSheetMode; purpose?: string; entityId?: string; manual?: ManualRollModeState | null; armed?: boolean }): Promise<void> {
+    if (!await this.savePendingChanges()) throw new Error("No se pudieron guardar los cambios pendientes.");
+    await this.reload();
+    if(context.characterId && !this.snapshot?.campaign.characters[context.characterId])throw new Error("El personaje ya no está disponible.");
+    this.selectedCharacterId=context.characterId;
+    this.activeSheetTab=context.tab;
+    this.sheetMode=context.mode;
+    this.panelPurpose=context.purpose??'';
+    this.panelEntity=context.entityId;
+    // Compact views own list preferences; controller filters must never hide a requested entity.
+    if (context.entityId || context.purpose === 'prepare') {
+      this.actionFilter='all'; this.spellFilter='all'; this.spellSearch='';
+      this.spellPropertyFilters.clear(); this.spellTagFilters.clear(); this.spellClassFilters.clear(); this.clearSpellPersonalFilters();
+      this.inventorySearch=''; this.inventoryFilters.clear(); this.inventoryTagFilters.clear(); this.inventoryRarityFilters.clear();
+    }
+    this.message=null;
+    if(!this.workspaceGuardInstalled){
+      this.workspaceGuardInstalled=true;
+      for(const name of ['click','input','change','submit'])this.root.addEventListener(name,this.guardWorkspaceEvent,true);
+      this.stops.push(()=>{for(const name of ['click','input','change','submit'])this.root.removeEventListener(name,this.guardWorkspaceEvent,true);this.workspaceGuardInstalled=false;});
+    }
+    if(context.characterId){
+      if(context.manual)this.manualRollModes.set(context.characterId,{...context.manual});else this.manualRollModes.delete(context.characterId);
+      if(context.armed)this.armedInspirationCharacterIds.add(context.characterId);else this.armedInspirationCharacterIds.delete(context.characterId);
+    }
+    this.render();
+    this.focusWorkspaceEntity(context.entityId);
+  }
+
+  workspaceHasPendingResolution(characterId:string):boolean{return this.spellExecutions.pending(characterId)||this.actionExecutions.pending(characterId);}
+  canChangeInterface():boolean{return !this.spellExecutions.pending()&&!this.actionExecutions.pending();}
+
+  /** The same handlers used by the bound forms, awaited by Nueva's compact controls. */
+  async performWorkspaceCommand(command: NextDirectCommand): Promise<NextDirectResult> {
+    const character = this.snapshot?.campaign.characters[this.selectedCharacterId ?? ''];
+    if (!character || character.combat.hitPoints.current <= 0) throw new Error('La acción requiere un personaje con PG.');
+    if (command.kind === 'prepare-spell') {
+      const card = [...this.root.querySelectorAll<HTMLElement>('[data-spell-id]')].find(node => node.dataset.spellId === this.panelEntity);
+      const control = card?.querySelector<HTMLButtonElement>('[data-spell-action="prepare"]');
+      if (!control || control.disabled) throw new Error('Este conjuro requiere su lista de preparación de clase.');
+      await this.handleSpellAction(control);
+    } else if (command.kind === 'spell') {
+      const campaignId = this.snapshot!.campaign.id, spellId = this.panelEntity!;
+      const key = `${campaignId}:${character.id}:${spellId}`;
+      await this.spellExecutions.perform(key, command.resolution, () => {
+        const card = [...this.root.querySelectorAll<HTMLElement>('[data-spell-id]')].find(node => node.dataset.spellId === spellId);
+        const spell = character.spellcasting.spells.find(spell => spell.id === spellId);
+        const cast = card?.querySelector<HTMLButtonElement>('[data-spell-action="cast"]');
+        if (!card || !spell || !cast || cast.disabled) throw new Error('El conjuro no está listo para lanzar.');
+        if (command.fields) {
+          const selected = command.fields['data-cast-slot-level'];
+          const slot = card.querySelector<HTMLSelectElement>('[data-cast-slot-level]');
+          if (typeof selected === 'string' && ![...slot?.options ?? []].some(option => option.value === selected && !option.disabled && option.dataset.castAvailable !== 'false')) throw new Error('El lanzamiento elegido ya no está disponible.');
+          applySpellCastFields(card, command.fields);
+        }
+        const plan = spellCastPlan(character, spell, card);
+        // Preserve the chosen level and formula through remote changes and navigation.
+        const rollCard = card.cloneNode(true) as HTMLElement;
+        rollCard.removeAttribute('data-combat-execution-key');
+        const damage = rollCard.querySelector<HTMLButtonElement>('[data-combat-roll="damage"]');
+        if (damage) damage.dataset.rollExpression = plan.damage;
+        const attempt: SpellAttempt = {campaignId, characterId:character.id, spellId,
+          attack:spell.definition?.attackType === 'attack', damage:!!plan.damage,
+          roll:async(kind, correlationId) => {
+            await this.openWorkspaceContext({characterId:character.id,tab:'spells',mode:'play',purpose:'spells',entityId:spellId,
+              manual:this.manualRollModes.get(character.id) ?? null,armed:this.armedInspirationCharacterIds.has(character.id)});
+            const button = rollCard.querySelector<HTMLButtonElement>(`[data-combat-roll="${kind}"]`);
+            if (!button) throw new Error('Falta la tirada del conjuro.');
+            button.disabled = false;
+            return this.rollDice(button, {correlationId,characterId:character.id});
+          },
+          commit:async() => {
+            const current = await this.application.loadCampaign();
+            if (!current || current.campaign.id !== campaignId) throw new Error('La campaña del conjuro cambió.');
+            const owner = current.campaign.characters[character.id];
+            if (!owner) throw new Error('El personaje del conjuro ya no está disponible.');
+            if (!plan.ritualWithoutResource) {
+              const saved = await this.application.castCharacterSpell({characterId:character.id,spellId,...plan.options,
+                expectedCharacterRevision:owner.revision,expectedCampaignChecksum:current.checksum});
+              this.acceptCharacterSnapshot(saved, `Lanzar conjuro: ${spell.name}`, [], character.id);
+              // A storage-meter refresh must not turn a successful cost into a retry.
+              await this.refreshStorageUsage().catch(error => console.warn('No se pudo actualizar el uso de almacenamiento.', error));
+            }
+          }};
+        return attempt;
+      });
+      const state = this.spellExecutions.state(key);
+      return {...this.workspaceState(), pending:[], message:state ? state.error ?? this.message?.text ?? '' : 'Lanzamiento registrado.', spellState:state};
+    } else if (command.kind === 'trait') {
+      const card = [...this.root.querySelectorAll<HTMLElement>('[data-trait-card]')].find(node => node.dataset.traitId === this.panelEntity);
+      const trait = character.traits.flatMap(group => group.traits).find(trait => trait.id === this.panelEntity);
+      const control = card?.querySelector<HTMLButtonElement>('[data-trait-use="1"]');
+      if (!control || !trait || trait.uses.used >= trait.uses.maximum) throw new Error('No quedan usos de este rasgo.');
+      await this.changeTraitUse(control);
+    } else if(command.kind==='action') {
+      const campaignId=this.snapshot!.campaign.id,actionId=this.panelEntity!,key=`${campaignId}:${character.id}:${actionId}`;
+      this.actionOutcomes.set(key,{...(command.hitOutcome?{hitOutcome:command.hitOutcome}:{}),...(command.phaseBlade===undefined?{}:{phaseBlade:command.phaseBlade})});
+      await this.actionExecutions.perform(key,command.resolution,()=>{
+        const action=character.actions.find(action=>action.id===actionId);
+        const card=[...this.root.querySelectorAll<HTMLElement>('[data-combat-execution-key]')].find(node=>node.dataset.combatExecutionKey===`action:${character.id}:${actionId}`);
+        if(!action||!card)throw new Error('La acción ya no está disponible.');
+        const item=character.inventory.find(item=>item.id===action.inventoryItemId);
+        if(action.inventoryItemId&&(!item||!itemIsIdentified(item)))throw new Error('El objeto de la acción no está disponible.');
+        const rollCard=card.cloneNode(true) as HTMLElement;rollCard.removeAttribute('data-combat-execution-key');
+        return {campaignId,characterId:character.id,actionId,attack:action.categories.includes('attack'),damage:!!action.damageExpression,
+          roll:async(kind,correlationId)=>{
+            const current=await this.application.loadCampaign();
+            if(current?.campaign.id!==campaignId)throw new Error('La campaña de la acción cambió.');
+            await this.openWorkspaceContext({characterId:character.id,tab:'actions',mode:'play',purpose:'actions',entityId:actionId,
+              manual:this.manualRollModes.get(character.id)??null,armed:this.armedInspirationCharacterIds.has(character.id)});
+            const options=this.actionOutcomes.get(key),outcome=rollCard.querySelector<HTMLSelectElement>('[data-weapon-hit-outcome]'),phase=rollCard.querySelector<HTMLInputElement>('[data-weapon-phase-blade]');
+            if(outcome&&options?.hitOutcome)outcome.value=options.hitOutcome;
+            if(phase&&options?.phaseBlade!==undefined)phase.checked=options.phaseBlade;
+            const button=rollCard.querySelector<HTMLButtonElement>(`[data-combat-roll="${kind}"]`);
+            if(!button)throw new Error('Falta la tirada de la acción.');button.disabled=false;
+            return this.rollDice(button,{correlationId,characterId:character.id});
+          },
+          commit:async()=>{const current=await this.application.loadCampaign();if(current?.campaign.id!==campaignId||!current.campaign.characters[character.id])throw new Error('La campaña o el personaje de la acción cambiaron.');this.appendActionLog(`Acción completada: ${action.name}`,'action',character.id);},
+        };
+      });
+      const state=this.actionExecutions.state(key);
+      return {...this.workspaceState(),pending:[],actionState:state,message:state?state.error??this.message?.text??'':'Acción completada.'};
+    }
+    return {...this.workspaceState(), message:this.message?.text??'',pending:[]};
+  }
+
+  private readonly classCommands = new Set<Promise<void>>();
+  private trackClassCommand(run: () => Promise<void>): Promise<void> {
+    const task = run(); this.classCommands.add(task);
+    void task.then(() => this.classCommands.delete(task), () => this.classCommands.delete(task));
+    return task;
+  }
+  private async waitForClassCommands(): Promise<void> {
+    while (this.classCommands.size) await Promise.allSettled([...this.classCommands]);
+  }
+
+  /** A single class operation with no choices can run from the sheet's Use button. */
+  async performSimpleWorkspaceResource(): Promise<boolean> {
+    if (this.panelPurpose !== 'resource') return false;
+    const character = this.snapshot?.campaign.characters[this.selectedCharacterId ?? ''];
+    if (!character || character.combat.hitPoints.current <= 0) return false;
+    const panel = this.root.querySelector<HTMLElement>('.np-content');
+    const visible = (node: Element) => !node.closest('[hidden]');
+    const buttons = [...(panel?.querySelectorAll<HTMLButtonElement>('button') ?? [])].filter(visible);
+    const fields = [...(panel?.querySelectorAll('input,select,textarea') ?? [])].filter(visible);
+    if (buttons.length !== 1 || fields.length || buttons[0]!.disabled) return false;
+    buttons[0]!.click();
+    await this.waitForClassCommands();
+    return true;
+  }
+
+  focusWorkspaceEntity(entity?:string):void {
+    if(entity){
+      const target=[...this.root.querySelectorAll<HTMLElement>('[data-combat-execution-key],[data-inventory-id],[data-spell-id],[data-trait-id],[data-note-id]')].find(node=>node.dataset.inventoryId===entity||node.dataset.spellId===entity||node.dataset.traitId===entity||node.dataset.noteId===entity||node.dataset.combatExecutionKey?.endsWith(':'+entity));
+      target?.scrollIntoView?.({block:'start'});
+      const focus=target?.querySelector<HTMLElement>('button:not(:disabled),input:not(:disabled),summary');
+      focus?.focus({preventScroll:true});
+    }
+  }
+
+  workspaceState(): { campaignId: string | null; characterId: string | null; manual: ManualRollModeState | null; armed: boolean; message: string } {
+    const id=this.selectedCharacterId;
+    return {campaignId:this.snapshot?.campaign.id??null,characterId:id,manual:id?this.manualRollModes.get(id)??null:null,armed:!!id&&this.armedInspirationCharacterIds.has(id),message:this.message?.text??''};
+  }
 
   stop(): void {
+    this.playerNotes.stop();
+    this.spellExecutions.stop();
+    this.actionExecutions.stop();this.actionOutcomes.clear();
     this.stops.splice(0).forEach(stop => stop());
     if (this.autoSaveTimer !== null) window.clearTimeout(this.autoSaveTimer);
     this.autoSaveTimer = null;
   }
 
   async savePendingChanges(): Promise<boolean> {
+    if(!await this.playerNotes.savePendingChanges())return false;
+    await this.waitForClassCommands();
+    if(this.workspaceConflict)return false;
     if (this.autoSaveTimer !== null) window.clearTimeout(this.autoSaveTimer);
     this.autoSaveTimer = null;
     const form = this.root.querySelector<HTMLFormElement>("#character-form");
@@ -806,6 +1026,14 @@ export class BrowserApp {
     const selectedCharacterIsUnchanged = previousCharacter !== undefined
       && updatedCharacter !== undefined
       && previousCharacter.revision === updatedCharacter.revision;
+    if(this.workspaceGuardInstalled&&this.characterFormDirty&&(!selectedCharacterIsUnchanged||snapshot.campaign.id!==this.snapshot?.campaign.id)){
+      this.workspaceConflict=true;
+      if(this.autoSaveTimer!==null)window.clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer=null;
+      const form=this.root.querySelector<HTMLFormElement>('#character-form');
+      if(form)this.showWorkspaceSaveError(form,new Error('La ficha cambió en otro cliente. Tu borrador sigue abierto; revisá los cambios antes de continuar.'));
+      return;
+    }
 
     if (!selectedCharacterIsUnchanged) {
       this.undoStacks.clear();
@@ -828,6 +1056,11 @@ export class BrowserApp {
   }
 
   private async handleLocalExternalChange(): Promise<void> {
+    if(this.workspaceGuardInstalled&&this.characterFormDirty){
+      const snapshot=await this.application.loadCampaign();
+      if(snapshot)this.handleRemoteCampaignChange(snapshot);
+      return;
+    }
     this.undoStacks.clear();
     this.redoStacks.clear();
     this.actionLogs.clear();
@@ -868,6 +1101,12 @@ export class BrowserApp {
   }
 
   private render(): void {
+    this.playerNotes.beforeParentRender();
+    const focusRoot = this.root.getRootNode() as Document | ShadowRoot;
+    const active = this.panelPresentation ? focusRoot.activeElement as HTMLElement | null : null;
+    const panelFocus = active?.matches('[data-character-panel-tab],[data-sheet-mode-choice]') ? active : null;
+    const panelFocusSelector = panelFocus?.hasAttribute('data-character-panel-tab')
+      ? '[data-character-panel-tab]' : panelFocus ? `[data-sheet-mode-choice="${panelFocus.dataset.sheetModeChoice}"]` : null;
     if (this.snapshot && !this.runtime.allowArchivedCharacters && this.selectedCharacterId && this.snapshot.campaign.characters[this.selectedCharacterId]?.archived) {
       this.selectedCharacterId = Object.values(this.snapshot.campaign.characters).find(c => !c.archived)?.id ?? null;
       this.characterFormDirty = false;
@@ -887,19 +1126,16 @@ export class BrowserApp {
       ? this.renderWorkspace(snapshot, selected ? localizedCharacter(selected,this.customSpells) : null)
       : `<div class="standalone-notifications">${this.renderNotificationCenter()}</div>${this.renderWelcome()}`;
     this.bindEvents();
+    const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
+    if (panelFocusSelector) this.root.querySelector<HTMLElement>(panelFocusSelector)?.focus({ preventScroll: true });
+    if(this.workspaceGuardInstalled&&selected&&selected.combat.hitPoints.current<=0){
+      for(const button of this.root.querySelectorAll<HTMLButtonElement>('button'))if(!button.matches('[data-sheet-tab],[data-add-death-save],[data-reset-death-saves],[data-resource-action="heal"],[data-resource-action="death-saves"]'))button.disabled=true;
+    }
     if (selected) void this.refreshMiniatureThumbnail(selected);
   }
 
   private spellCatalog(): readonly SpellDefinition[] {
-    const unique = new Map<string, SpellDefinition>();
-    for (const original of [...this.customSpells.filter((spell) => spell.catalog?.origin === "gm"),...Object.values(PHB_SPELLS),...this.customSpells.filter((spell) => spell.catalog?.origin !== "gm")]) {
-      const spell = localizedSpellDefinition(original);
-      if (isOldSpell(spell)) continue;
-      if ((spell.year || "2014") !== "2014") continue;
-      const key = normalizedSearchText(spell.name);
-      if (!unique.has(key)) unique.set(key, spell);
-    }
-    return [...unique.values()];
+    return playSpellCatalog(this.customSpells);
   }
 
   private findSpell(name: string): SpellDefinition | null {
@@ -908,10 +1144,7 @@ export class BrowserApp {
   }
 
   private spellWithCatalogDefinition(spell: CharacterSpellV2): CharacterSpellV2 {
-    spell = localizedManagedSpell(resolveLearnedSpell(spell,this.customSpells));
-    if (isOldSpell(spell.definition) || spellSourceTag(spell.definition) === "custom") return spell;
-    const definition = spell.casting?.source.startsWith("builder:") ? spell.definition : this.findSpell(spell.name);
-    return definition ? { ...spell, level: definition.level, definition } : spell;
+    return resolvePlaySpell(spell,this.customSpells,this.spellCatalog());
   }
 
   private equipmentCatalog(): readonly EquipmentCatalogDraft[] {
@@ -953,10 +1186,12 @@ export class BrowserApp {
   private async createCharacter(): Promise<void> {
     if (!this.snapshot) return;
     const input = this.root.querySelector<HTMLInputElement>("#new-character-name");
+    const name = input?.value ?? '';
+    if (this.panelPresentation && !await this.savePendingChanges()) return;
     try {
       const previousIds = new Set(Object.keys(this.snapshot.campaign.characters));
       this.snapshot = await this.application.createCharacter({
-        name: input?.value ?? "",
+        name,
         expectedCampaignChecksum: this.snapshot.checksum,
       });
       const created = Object.values(this.snapshot.campaign.characters).find((character) => !previousIds.has(character.id));
@@ -1041,7 +1276,35 @@ export class BrowserApp {
   }
 
   private renderWorkspace(snapshot: CampaignSnapshot, selected: CharacterV2 | null): string {
-    return `<main class="editor">${selected ? this.renderCharacterForm(selected) : `<div class="sheet-empty"><p>No hay personajes.</p>${this.renderCharacterManagement()}</div>`}</main>`;
+    if (this.panelPresentation) return this.renderCharacterPanel(selected);
+    return `<main class="editor">${selected ? this.renderCharacterForm(selected) : `<div class="sheet-empty"><p>No hay personajes.</p>${this.renderCharacterManagement()}${this.runtime.playerNotes?'<div data-player-notes></div>':''}</div>`}</main>`;
+  }
+
+  private renderCharacterPanel(selected: CharacterV2 | null): string {
+    const presentation = this.panelPresentation!;
+    const character = selected ? this.characterWithVisibleEquipment(selected) : null;
+    let content: string;
+    if (!character) content = this.renderCharacterManagement();
+    else if (this.panelPurpose === 'currency') content = this.renderCurrencyResourceControl(character);
+    else if (this.activeSheetTab === 'initiative') {
+      content = this.renderInitiativePanel(character, projectCharacterStatistics(character))
+        || '<p>La iniciativa compartida no está disponible en esta sesión.</p>';
+    } else if (this.sheetMode === 'play' && this.activeSheetTab === 'summary') {
+      content = presentation.resources(character, this.panelPurpose)
+        + (['rest','hp'].includes(this.panelPurpose) ? '' : [renderRoguePanel, renderBarbarianPanel, renderBardPanel, renderDruidPanel,
+          renderMartialPanel, renderSorcererPanel, renderRangerPanel, renderWizardPanel,
+          renderWarlockPanel, renderClericPanel].map(render => render(character)).join(''))
+        + (['rest','resource'].includes(this.panelPurpose) ? '' : this.renderConditionToggles(character));
+    } else content = this.renderActiveCharacterTab(character, projectCharacterStatistics(character));
+    const management = this.renderCharacterManagement()
+      + (character ? `<button type="button" id="guided-level-up" ${character.builder && character.identity.level < 20 ? '' : 'disabled'}>Subir de nivel con tutorial</button>` : '')
+      + (character && this.runtime.canManageCharacters ? '<button type="button" class="danger" id="delete-character">Eliminar personaje</button>' : '');
+    return presentation.render({
+      character, tab: this.activeSheetTab, mode: this.sheetMode, purpose: this.panelPurpose, entityId: this.panelEntity,
+      tabs: [...this.availableCharacterSheetTabs(), { id: 'initiative', label: 'Iniciativa' }], content,
+      controls: character ? this.renderManualRollModeControl(character) + this.renderInspirationButton(character) + this.renderActionHistoryControls() : '',
+      management, message: this.message,
+    });
   }
 
   private renderCharacterManagement(): string {
@@ -1280,7 +1543,7 @@ export class BrowserApp {
     if (this.activeSheetTab === "interactions") return this.renderMerchantInteractions(character, projection);
     if (this.activeSheetTab === "traits") return this.sheetMode === "edit" ? this.renderTraits(character) : this.renderTraitsPlay(character);
     if (this.activeSheetTab === "progression") return this.progressionPanel.render(character);
-    if (this.activeSheetTab === "notes") return this.sheetMode === "edit" ? this.renderNotes(character) : this.renderNotesPlay(character);
+    if (this.activeSheetTab === "notes") return `${this.panelPresentation?'':'<div data-player-notes></div>'}<h3>Notas del personaje</h3>${this.sheetMode === "edit" ? this.renderNotes(character) : this.renderNotesPlay(character)}`;
     if (this.activeSheetTab === "extras") return this.sheetMode === "edit" ? this.renderExtras(character) : this.renderExtrasPlay(character);
     if (this.activeSheetTab === "lore") return this.loreBrowser?.render() ?? this.renderEmptyPanel("La biblioteca de campaña requiere una conexión con Supabase.");
     return this.renderSummaryPlay(character, projection);
@@ -1747,7 +2010,7 @@ export class BrowserApp {
   }
 
   private spellFilterInfo(character: CharacterV2, spell: CharacterSpellV2, known: boolean) {
-    return { ...spellPersonalInfo(character, spell, known), availability: known ? this.spellLaunchState(character, spell).canLaunch ? "ready" : "unready" : "unlearned" };
+    return { ...spellPersonalInfo(character, spell, known), availability: known ? spellLaunchState(character, spell).canLaunch ? "ready" : "unready" : "unlearned" };
   }
 
   private clearSpellPersonalFilters(): void {
@@ -1805,7 +2068,7 @@ export class BrowserApp {
   }
 
   private inventorySearchValue(item: CharacterInventoryItemV2 | EquipmentCatalogDraft): string {
-    if (!itemIsIdentified(item) && !this.runtime.canManageCharacters && "id" in item) return normalizedSearchText([item.identification?.name, item.identification?.appearance].join(" "));
+    if (!itemIsIdentified(item) && !this.runtime.canManageCharacters && "id" in item) return normalizedSearchText([unidentifiedItemView(item).name, item.identification?.appearance].join(" "));
     return normalizedSearchText([
       item.name,
       item.category,
@@ -1952,32 +2215,10 @@ export class BrowserApp {
           ${action.description && this.showSpellDescriptions ? this.renderCollapsibleSpellDescription(action.description, `action:${action.id}`) : ""}
           ${nativeWeapon?'<label>Resultado del impacto<select data-weapon-hit-outcome><option value="hit">Impacto normal</option><option value="critical">Crítico sin 20 natural</option><option value="natural-20">20 natural</option></select></label><small>Elegí el resultado real antes de tirar daño. Se aplican los dados de crítico y solo los poderes que correspondan al arma.</small>':""}
           ${weaponItem&&inventoryEquipmentDefinition(weaponItem)?.capabilities.some(c=>c.id==="phase-blade")?'<label><input type="checkbox" data-weapon-phase-blade checked>Usar Hoja Fásica si el ataque obtuvo un 20 natural</label>':""}
-          <div class="action-readouts"><span>Ataque <strong>${signedAttack}</strong></span>${damage ? `<span>Daño <strong>${escapeHtml(damage)}</strong>${action.damageType ? ` <em class="damage-badge" data-damage-tone="${spellDamageTone(action.damageType)}">${escapeHtml(action.damageType)}</em>` : ""}</span>` : ""}</div>
+          <div class="action-readouts"><span>Ataque <strong>${signedAttack}</strong></span>${damage ? `<span>Daño <strong>${escapeHtml(damage)}</strong>${action.damageType ? ` <em class="damage-badge">${renderDamageTypes(action.damageType)}</em>` : ""}</span>` : ""}</div>
         </article>`;
       }).join("")}${inventoryFeatures.map(({ item, feature }) => this.renderInventoryFeatureCapability(item, feature, true)).join("")}</div>` : embedded ? '<p class="combined-empty">Sin acciones configuradas.</p>' : this.renderEmptyPanel("Agregá acciones y ataques desde el modo Edición.")}
     ${embedded ? "</div>" : "</section>"}`;
-  }
-
-  private innateSpellAvailable(character: CharacterV2, spell: CharacterSpellV2): boolean {
-    if (spell.level === 0) return true;
-    const trait = character.traits.flatMap((group) => group.traits).find((t) => t.id === spell.casting?.traitId);
-    return !!trait && trait.uses.used < trait.uses.maximum;
-  }
-
-  /** Shared by availability filters and both cast-button views. */
-  private spellLaunchState(character: CharacterV2, spell: CharacterSpellV2, known = true) {
-    const ritualAvailable = spellRitualAvailable(character, spell);
-    const freeModes = wizardFreeModes(character, spell);
-    const minimumLevel = Math.max(1, spell.level);
-    const availableSlotLevel = spell.casting?.kind === "item" ? itemSpellState(character,spell).available ? spell.casting.level : undefined : spell.level === 0 ? 0 : spell.casting?.kind === "at-will" ? spell.level
-      : spell.casting?.kind === "innate" ? this.innateSpellAvailable(character, spell) ? spell.casting.level : undefined
-      : spell.casting?.kind === "ritual" ? undefined
-      : Array.from({ length: 10 - minimumLevel }, (_, index) => minimumLevel + index).find((level) => {
-        const slot = projectEquipmentSpellSlots(character, level);
-        return slot.used < slot.maximum;
-      });
-    const canLaunch = known && ((spellReady(spell, character) && (spell.level === 0 || availableSlotLevel !== undefined)) || ritualAvailable || freeModes.some((mode) => mode.available));
-    return { ritualAvailable, freeModes, availableSlotLevel, canLaunch };
   }
 
   private renderSpellsPlay(character: CharacterV2, embedded = false, includeSearchRow = true): string {
@@ -1992,29 +2233,7 @@ export class BrowserApp {
         const projection = projectSpellcasting(character, spell);
         const tags = this.spellTags(definition);
         const damage = projectSpellDamageExpression(character, spell);
-        const minimumLevel = Math.max(1, spell.level);
-        const { ritualAvailable, freeModes, availableSlotLevel, canLaunch } = this.spellLaunchState(character, spell, known);
-        let initialCastLevel: string | number = spell.level === 0
-          ? 0
-          : spellReady(spell,character) && availableSlotLevel !== undefined
-            ? availableSlotLevel
-            : ritualAvailable
-              ? "ritual"
-              : minimumLevel;
-        const preferredFree = freeModes.find((m) => m.available && m.value !== "shapechanger") ?? (spellReady(spell,character) && availableSlotLevel !== undefined ? undefined : freeModes.find((m) => m.available));
-        if (preferredFree) initialCastLevel = preferredFree.value;
-        const initialDamage = typeof initialCastLevel === "number"
-          ? projectSpellDamageExpression(character, spell, initialCastLevel)
-          : damage;
-        const levelOptions = spell.casting?.source === "builder:monk" ? "" : itemSpellOptions(character,spell) ?? druidCastingOptions(character,spell) ?? warlockCastingOptions(character,spell) ?? (spell.casting?.kind === "innate" && spell.level > 0 ? `<option value="${spell.casting.level}" data-spell-damage="${escapeHtml(projectSpellDamageExpression(character, spell, spell.casting.level))}" data-cast-available="${availableSlotLevel !== undefined}">Innato · nivel ${spell.casting.level} · ${availableSlotLevel !== undefined ? "disponible" : "sin usos"}</option>` : spell.casting?.kind === "ritual" ? "" : spell.level === 0
-          ? `<option value="0" data-spell-damage="${escapeHtml(damage)}" data-cast-available="true">Truco</option>`
-          : Array.from({ length: 10 - minimumLevel }, (_, index) => minimumLevel + index).map((level) => {
-              const slot = projectEquipmentSpellSlots(character, level);
-              const projectedDamage = projectSpellDamageExpression(character, spell, level);
-              const disabled = !spellReady(spell,character) || slot.used >= slot.maximum;
-              return `<option value="${level}" data-spell-damage="${escapeHtml(projectedDamage)}" data-cast-available="${!disabled}" ${initialCastLevel === level ? "selected" : ""} ${disabled ? "disabled" : ""}>Nivel ${level} · ${Math.max(0, slot.maximum - slot.used)} disp.</option>`;
-            }).join(""));
-        const ritualOption = ritualAvailable ? `<option value="ritual" data-spell-damage="${escapeHtml(damage)}" data-cast-available="true" ${initialCastLevel === "ritual" ? "selected" : ""}>Ritual · sin espacio</option>` : "";
+        const { canLaunch, initialDamage, selection } = spellCastControls(character, spell, known);
         const castingBadges = spellCastingBadges(character, spell);
         const preparation = castingBadges || (known
           ? spell.level > 0
@@ -2025,13 +2244,13 @@ export class BrowserApp {
         const armed = this.combatExecutions.get(executionKey);
         const resolutionDamage = armed?.has("damage") ? this.combatExecutionDamage.get(executionKey) ?? initialDamage : initialDamage;
         const controls = known
-          ? `<label class="cast-as"><span>Lanzar como</span><select data-cast-slot-level size="1">${levelOptions}${ritualOption}${wizardFreeOptions(character,spell,initialCastLevel)}</select></label><button type="button" data-spell-cast-control data-spell-action="cast" ${canLaunch ? "" : "disabled"}>Lanzar</button>${definition?.attackType === "attack" ? `<button type="button" class="roll-button" data-combat-roll="attack" data-roll-name="Ataque de conjuro: ${escapeHtml(spell.name)}" data-roll-expression="1d20${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}" data-roll-mode="${attackMode}" ${armed?.has("attack") ? "" : "disabled"}>Ataque</button>` : ""}${damage ? `<button type="button" class="roll-button" data-combat-roll="damage" data-spell-damage-button data-roll-name="Daño de ${escapeHtml(spell.name)}" data-roll-expression="${escapeHtml(resolutionDamage)}" data-roll-mode="normal" ${armed?.has("damage") ? "" : "disabled"}>Daño</button>` : ""}`
+          ? `${selection}<button type="button" data-spell-cast-control data-spell-action="cast" ${canLaunch ? "" : "disabled"}>Lanzar</button>${definition?.attackType === "attack" ? `<button type="button" class="roll-button" data-combat-roll="attack" data-roll-name="Ataque de conjuro: ${escapeHtml(spell.name)}" data-roll-expression="1d20${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}" data-roll-mode="${attackMode}" ${armed?.has("attack") ? "" : "disabled"}>Ataque</button>` : ""}${damage ? `<button type="button" class="roll-button" data-combat-roll="damage" data-spell-damage-button data-roll-name="Daño de ${escapeHtml(spell.name)}" data-roll-expression="${escapeHtml(resolutionDamage)}" data-roll-mode="normal" ${armed?.has("damage") ? "" : "disabled"}>Daño</button>` : ""}`
           : "";
         return `<article class="play-card spell-play-card ${known ? "known-spell" : "catalog-spell"} ${spell.prepared || spell.level === 0 ? "prepared" : ""} ${canLaunch ? "" : "spell-disabled"}" data-spell-card ${known ? `data-spell-id="${spell.id}"` : ""} data-spell-name="${escapeHtml(spell.name)}" data-combat-execution-key="${executionKey}" data-combat-name="${escapeHtml(spell.name)}" data-spell-search-value="${escapeHtml(this.spellSearchValue(spell))}">
           <header class="spell-play-header"><div class="spell-title"><div class="spell-meta-line"><span class="card-kicker">${spell.level === 0 ? "Truco" : `Nivel ${spell.level}`}</span>${definition?.school ? `<span class="school-badge" data-school-tone="${spellSchoolTone(definition.school)}">${escapeHtml(definition.school)}</span>` : ""}${preparation}<button type="button" class="favorite-toggle ${favorite ? "active" : ""}" data-spell-action="favorite" aria-pressed="${favorite}" title="${favorite ? "Quitar de favoritos" : "Agregar a favoritos"}">${favorite ? "★" : "☆"}</button></div><div class="spell-name-line"><h3>${escapeHtml(spell.name)}</h3>${definition ? `<span class="spell-inline-facts">${escapeHtml(compactCastingTime(definition.castingTime || "—"))} · ${escapeHtml(definition.range || "—")} · ${escapeHtml(definition.duration || "—")}</span>` : ""}</div></div><div class="spell-card-controls">${controls}</div></header>${sorcererSpellExtras(character,spell)}${wizardSpellExtras(character,spell)}${warlockSpellExtras(character,spell)}
           ${tags.length ? `<div class="catalog-tags player-catalog-tags">${tags.map((tag) => `<span>${escapeHtml(spellSourceLabel(tag))}</span>`).join("")}</div>` : ""}
           ${definition ? definition.description && this.showSpellDescriptions ? this.renderCollapsibleSpellDescription(definition.description, known ? spell.id : `catalog:${normalizedSearchText(spell.name)}`) : "" : '<p class="muted">Sin definición de catálogo.</p>'}
-          <div class="action-readouts">${definition?.attackType === "attack" ? `<span>Ataque <strong>${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}</strong></span>` : definition?.attackType === "save" ? `<span>Salvación <strong>${escapeHtml(definition.saveAbility.toUpperCase())} CD ${projection.saveDc}</strong></span>` : ""}${damage ? `<span>Daño <strong data-spell-damage-readout>${escapeHtml(resolutionDamage)}</strong>${definition?.damageType ? ` <em class="damage-badge" data-damage-tone="${spellDamageTone(definition.damageType)}">${escapeHtml(definition.damageType)}</em>` : ""}</span>` : ""}</div>
+          <div class="action-readouts">${definition?.attackType === "attack" ? `<span>Ataque <strong>${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}</strong></span>` : definition?.attackType === "save" ? renderSaveDifficulty(definition.saveAbility, projection.saveDc) : ""}${damage ? `<span>Daño <strong data-spell-damage-readout>${escapeHtml(resolutionDamage)}</strong>${definition?.damageType ? ` <em class="damage-badge">${renderDamageTypes(definition.damageType)}</em>` : ""}</span>` : ""}</div>
           ${known && spell.effect.description ? `<div class="effect-control"><span>${escapeHtml(spell.effect.description)}</span><select data-effect-toggle="spell" aria-label="Estado del efecto"><option value="off" ${spell.effect.active ? "" : "selected"}>Inactivo</option><option value="on" ${spell.effect.active ? "selected" : ""}>Activo</option></select></div>` : ""}
         </article>`;
       }).join("")}</div>` : '<div class="sheet-empty spell-empty"><strong>No hay conjuros con las características seleccionadas</strong><p>Probá quitar filtros, cambiar el nivel o limpiar la búsqueda.</p><button type="button" data-clear-spell-filters>Limpiar filtros</button></div>'}
@@ -2202,7 +2421,7 @@ export class BrowserApp {
     const used = storage.spells.reduce((n, s) => n + s.slotLevel, 0);
     const ready = item.quantity > 0 && item.equipped && (!item.requiresAttunement || item.attuned);
     const spells = this.spellCatalog().filter((s) => s.level > 0 && s.level <= capacity - used).sort((a,b) => a.name.localeCompare(b.name, "es"));
-    return `<details class="inventory-spell-storage"><summary>Conjuros almacenados · ${used}/${capacity} niveles</summary>${storage.spells.length ? storage.spells.map((s) => `<p><strong>${escapeHtml(String(s.definition.name))}</strong> · nivel ${s.slotLevel} · CD ${s.saveDc ?? "—"} · ataque ${s.attackBonus ?? "—"} <button type="button" data-cast-stored-spell="${escapeHtml(s.id)}" ${ready ? "" : 'disabled title="Equipá y sintonizá el objeto"'}>Lanzar y liberar espacio</button></p>`).join("") : "<p>Vacío.</p>"}${spells.length ? `<fieldset><legend>Registrar un conjuro lanzado al objeto</legend><label>Conjuro<select data-storage-spell>${spells.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)} (nivel ${s.level})</option>`).join("")}</select></label><label>Nivel del espacio usado<input data-storage-level type="number" min="1" max="${capacity - used}" value="1"></label><label>Característica del lanzador<select data-storage-ability><option value="intelligence">INT</option><option value="wisdom">SAB</option><option value="charisma">CAR</option></select></label><label>Modificador original<input data-storage-modifier type="number" placeholder="Modificador de la característica"></label><label>CD original<input data-storage-dc type="number" min="0" placeholder="CD del lanzador"></label><label>Ataque original<input data-storage-attack type="number" placeholder="Bono del lanzador"></label><label><input data-storage-confirm type="checkbox">El lanzador gastó y registró su espacio de conjuro.</label><button type="button" data-store-equipment-spell>Guardar conjuro</button><p>Se conservan el nivel, la CD y el ataque originales. Al lanzarlo, el portador mantiene la concentración si corresponde. La carga registra un lanzamiento ya realizado; no gasta otro espacio.</p></fieldset>` : "<p>Sin capacidad libre.</p>"}</details>`;
+    return `<details class="inventory-spell-storage"><summary>Conjuros almacenados · ${used}/${capacity} niveles</summary>${storage.spells.length ? storage.spells.map((s) => `<p><strong>${escapeHtml(String(s.definition.name))}</strong> · nivel ${s.slotLevel} · ${s.definition.attackType === "save" ? renderSaveDifficulty(String(s.definition.saveAbility ?? ""), s.saveDc) : `CD ${s.saveDc ?? "—"}`} · ataque ${s.attackBonus ?? "—"} <button type="button" data-cast-stored-spell="${escapeHtml(s.id)}" ${ready ? "" : 'disabled title="Equipá y sintonizá el objeto"'}>Lanzar y liberar espacio</button></p>`).join("") : "<p>Vacío.</p>"}${spells.length ? `<fieldset><legend>Registrar un conjuro lanzado al objeto</legend><label>Conjuro<select data-storage-spell>${spells.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)} (nivel ${s.level})</option>`).join("")}</select></label><label>Nivel del espacio usado<input data-storage-level type="number" min="1" max="${capacity - used}" value="1"></label><label>Característica del lanzador<select data-storage-ability><option value="intelligence">INT</option><option value="wisdom">SAB</option><option value="charisma">CAR</option></select></label><label>Modificador original<input data-storage-modifier type="number" placeholder="Modificador de la característica"></label><label>CD original<input data-storage-dc type="number" min="0" placeholder="CD del lanzador"></label><label>Ataque original<input data-storage-attack type="number" placeholder="Bono del lanzador"></label><label><input data-storage-confirm type="checkbox">El lanzador gastó y registró su espacio de conjuro.</label><button type="button" data-store-equipment-spell>Guardar conjuro</button><p>Se conservan el nivel, la CD y el ataque originales. Al lanzarlo, el portador mantiene la concentración si corresponde. La carga registra un lanzamiento ya realizado; no gasta otro espacio.</p></fieldset>` : "<p>Sin capacidad libre.</p>"}</details>`;
   }
 
   private renderAssistedEquipmentCosts(character: CharacterV2, item: CharacterInventoryItemV2): string {
@@ -2422,7 +2641,7 @@ export class BrowserApp {
       ...selectedClasses.filter((value) => !knownClassKeys.has(value as typeof SPELL_CLASS_OPTIONS[number]["value"])).map((value) => ({ value, label: spellClassLabel(value) })),
     ].map((option) => `<option value="${escapeHtml(option.value)}" ${selectedClasses.includes(option.value) ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
     const minimumLevel = Math.max(1, spell?.level ?? 1);
-    const { ritualAvailable, freeModes, availableSlotLevel, canLaunch } = spell ? this.spellLaunchState(character, spell) : { ritualAvailable: false, freeModes: [], availableSlotLevel: undefined, canLaunch: false };
+    const { ritualAvailable, freeModes, availableSlotLevel, canLaunch } = spell ? spellLaunchState(character, spell) : { ritualAvailable: false, freeModes: [], availableSlotLevel: undefined, canLaunch: false };
     let initialCastLevel: string | number = spell?.level === 0
       ? 0
       : (!!spell && spellReady(spell,character)) && availableSlotLevel !== undefined
@@ -2473,7 +2692,7 @@ export class BrowserApp {
         <label>Descripción<textarea data-spell-field="description">${escapeHtml(definition?.description ?? "")}</textarea></label>
         <label>A niveles superiores<textarea data-spell-field="higherLevels">${escapeHtml(definition?.higherLevels ?? "")}</textarea></label>
         <div class="effect-editor"><label>Efecto breve<input data-spell-field="effectDescription" value="${escapeHtml(spell?.effect.description ?? "")}" placeholder="Ej.: +2 CA mientras mantenga concentración"></label><label>Estado<select data-spell-field="effectActive"><option value="off" ${spell?.effect.active ? "" : "selected"}>Inactivo</option><option value="on" ${spell?.effect.active ? "selected" : ""}>Activo</option></select></label></div>
-        ${spell ? `<div class="spell-readout"><span>${definition?.attackType === "attack" ? `Ataque ${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}` : definition?.attackType === "save" ? `${definition.saveAbility.toUpperCase()} CD ${projection.saveDc}` : ""}</span><span>${damage ? `Daño ${escapeHtml(damage)}${definition?.damageType ? ` <em class="damage-badge" data-damage-tone="${spellDamageTone(definition.damageType)}">${escapeHtml(definition.damageType)}</em>` : ""}` : ""}</span></div>` : ""}
+        ${spell ? `<div class="spell-readout"><span>${definition?.attackType === "attack" ? `Ataque ${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}` : definition?.attackType === "save" ? renderSaveDifficulty(definition.saveAbility, projection.saveDc) : ""}</span><span>${damage ? `Daño ${escapeHtml(damage)}${definition?.damageType ? ` <em class="damage-badge">${renderDamageTypes(definition.damageType)}</em>` : ""}` : ""}</span></div>` : ""}
         <div class="card-buttons">
           ${spell && definition?.attackType === "attack" ? `<button type="button" class="roll-button" data-roll-name="Ataque de conjuro: ${escapeHtml(spell.name)}" data-roll-expression="1d20${projection.attackModifier >= 0 ? "+" : ""}${projection.attackModifier}" data-roll-mode="${attackRollMode}">Tirar ataque</button>` : ""}
           ${spell && damage ? `<button type="button" class="roll-button" data-roll-name="Daño de ${escapeHtml(spell.name)}" data-roll-expression="${escapeHtml(damage)}" data-roll-mode="normal">Tirar daño</button>` : ""}
@@ -2857,6 +3076,11 @@ export class BrowserApp {
   }
 
   private bindEvents(): void {
+    this.root.querySelector<HTMLSelectElement>('[data-character-panel-tab]')?.addEventListener('change',event=>{
+      const select=event.currentTarget as HTMLSelectElement,tab=select.value as CharacterSheetTab;
+      if(!this.availableCharacterSheetTabs().some(candidate=>candidate.id===tab)&&tab!=='initiative')return;
+      void this.changeCharacterPanel(tab,this.sheetMode).then(()=>{if(select.isConnected)select.value=this.activeSheetTab;});
+    });
     this.root.querySelector<HTMLButtonElement>('[data-report-issue]')?.addEventListener('click', () => {
       if (this.runtime.issueReporter) openIssueReportDialog(this.runtime.issueReporter, this.issueUiContext());
     });
@@ -2879,6 +3103,7 @@ export class BrowserApp {
       button.addEventListener("click", () => {
         const mode = button.dataset.sheetModeChoice;
         if (mode !== "play" && mode !== "edit") return;
+        if(this.panelPresentation){void this.changeCharacterPanel(this.activeSheetTab,mode);return;}
         this.sheetMode = mode;
         this.storeSheetPreference("sheet-mode", mode);
         this.message = null;
@@ -3374,47 +3599,47 @@ export class BrowserApp {
       button.addEventListener("click", () => void this.handleSpellAction(button));
     });
     const wizardCharacter = this.selectedCharacterId ? this.snapshot?.campaign.characters[this.selectedCharacterId] : null;
-    if (wizardCharacter) bindWizardPanel(this.root,wizardCharacter,{ diceRoller: this.runtime.diceRoller, error: (message) => this.contentFailure(new Error(message)), dispatch: async (action,label) => {
+    if (wizardCharacter) bindWizardPanel(this.root,wizardCharacter,{ diceRoller: this.runtime.diceRoller, error: (message) => this.contentFailure(new Error(message)), dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("wizard");
       const snapshot = await this.application.wizardAction({ ...this.contentCommand(wizardCharacter),operationId,action });
       this.finishContent(snapshot,label);
-    } });
-    if (wizardCharacter) bindBarbarianPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindBarbarianPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("barbarian");
       this.finishContent(await this.application.barbarianAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindBardPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindBardPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("bard");
       this.finishContent(await this.application.bardAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindMartialPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindMartialPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("martial");
       this.finishContent(await this.application.martialAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindSorcererPanel(this.root,wizardCharacter,{ diceRoller: this.runtime.diceRoller, error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindSorcererPanel(this.root,wizardCharacter,{ diceRoller: this.runtime.diceRoller, error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("sorcerer");
       this.finishContent(await this.application.sorcererAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindRangerPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindRangerPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("ranger");
       this.finishContent(await this.application.rangerAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindDruidPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindDruidPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("druid");
       this.finishContent(await this.application.druidAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindRoguePanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindRoguePanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("rogue");
       this.finishContent(await this.application.rogueAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindClericPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindClericPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("build");
       this.finishContent(await this.application.clericAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
-    if (wizardCharacter) bindWarlockPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: async (action,label) => {
+    }) });
+    if (wizardCharacter) bindWarlockPanel(this.root,wizardCharacter,{ error: (message) => this.contentFailure(new Error(message)),dispatch: (action,label) => this.trackClassCommand(async () => {
       const operationId = await createRandomId("warlock");
       this.finishContent(await this.application.warlockAction({ ...this.contentCommand(wizardCharacter),operationId,action }),label);
-    } });
+    }) });
     this.root.querySelectorAll<HTMLSelectElement>("[data-cast-slot-level]").forEach((select) => {
       const selected = select.querySelector<HTMLOptionElement>("option[selected]");
       if (selected) select.value = selected.value;
@@ -4145,13 +4370,13 @@ export class BrowserApp {
   }
 
   private inventoryDisplayName(item: { name: string; identification?: { identified: boolean; name: string; appearance: string } }): string {
-    return !this.runtime.canManageCharacters && !itemIsIdentified(item) ? item.identification?.name.trim() || "Objeto sin identificar" : item.name;
+    return !this.runtime.canManageCharacters && !itemIsIdentified(item) ? unidentifiedItemName(item.name) : item.name;
   }
 
   private visibleItemNames(text: string): string {
     if (this.runtime.canManageCharacters) return text;
     const items = [...Object.values(this.snapshot?.campaign.characters ?? {}).flatMap(c => c.inventory), ...this.customMonsters.flatMap(npc => npc.inventory)];
-    for (const item of items) if (!itemIsIdentified(item)) text = text.replaceAll(item.name, item.identification?.name.trim() || "Objeto sin identificar");
+    for (const item of items) if (!itemIsIdentified(item)) text = text.replaceAll(item.name, unidentifiedItemView(item).name);
     return text;
   }
 
@@ -4171,8 +4396,9 @@ export class BrowserApp {
     snapshot: CampaignSnapshot,
     label: string,
     relatedCharacterIds: string[] = [],
+    ownerId: string | null = this.selectedCharacterId,
   ): void {
-    const characterId = this.selectedCharacterId;
+    const characterId = ownerId;
     const before = this.snapshot && characterId ? this.snapshot.campaign.characters[characterId] : undefined;
     const after = characterId ? snapshot.campaign.characters[characterId] : undefined;
     const relatedCharacters = characterId && this.snapshot
@@ -4234,7 +4460,8 @@ export class BrowserApp {
       }
     });
     if (available.size) this.combatExecutions.set(key, available);
-    const damage = card.querySelector<HTMLButtonElement>('[data-combat-roll="damage"]')?.dataset.rollExpression;
+    const damage = card.querySelector<HTMLSelectElement>('[data-cast-slot-level]')?.selectedOptions[0]?.dataset.spellDamage
+      ?? card.querySelector<HTMLButtonElement>('[data-combat-roll="damage"]')?.dataset.rollExpression;
     if (damage) this.combatExecutionDamage.set(key, damage);
   }
 
@@ -4410,8 +4637,25 @@ export class BrowserApp {
   }
 
   private storeSheetPreference(key: "sheet-mode" | "sheet-tab", value: string): void {
+    if(this.panelPresentation)return;
     try { window.localStorage.setItem(`talespire-5e-toolset:v2:${key}`, value); }
     catch { /* The selected view remains active for the current session. */ }
+  }
+
+  private changeCharacterPanel(tab: CharacterSheetTab, mode: CharacterSheetMode): Promise<void> {
+    this.panelNavigation = this.panelNavigation.then(async () => {
+      // Commit before changing context; failed saves retain the original section and draft.
+      if (!await this.savePendingChanges()) return;
+      const previousTab = this.activeSheetTab;
+      this.activeSheetTab = tab;
+      this.sheetMode = mode;
+      this.panelPurpose = '';
+      this.message = null;
+      this.render();
+      this.root.querySelector<HTMLElement>(previousTab === tab ? `[data-sheet-mode-choice="${mode}"]` : '[data-character-panel-tab]')?.focus({ preventScroll: true });
+      if (tab === 'lore') void this.loreBrowser?.load();
+    });
+    return this.panelNavigation;
   }
 
   private renderAfterSavingSummaryEditor(): void {
@@ -4430,6 +4674,21 @@ export class BrowserApp {
 
   private updatePreferences(): void {
     const theme = this.root.querySelector<HTMLSelectElement>("#theme")?.value;
+    if (this.panelPresentation) {
+      void (async () => {
+        if (!await this.savePendingChanges()) {
+          const select = this.root.querySelector<HTMLSelectElement>('#theme');
+          if (select) select.value = this.theme;
+          return;
+        }
+        this.applyThemePreference(theme);
+      })();
+      return;
+    }
+    this.applyThemePreference(theme);
+  }
+
+  private applyThemePreference(theme: string | undefined): void {
     if (theme === "dark" || theme === "light") this.theme = theme;
     try {
       window.localStorage.setItem("talespire-5e-toolset:v2:theme", this.theme);
@@ -4471,7 +4730,7 @@ export class BrowserApp {
     this.preferences.rememberCharacter(this.snapshot.campaign.id, this.selectedCharacterId);
   }
 
-  private async rollDice(button: HTMLButtonElement): Promise<void> {
+  private async rollDice(button: HTMLButtonElement, metadata?: {correlationId:string;characterId:string}): Promise<DiceRollResult | void> {
     if (button.classList.contains("hero-initiative")) return this.rollInitiative();
     if (button.disabled) return;
     try {
@@ -4511,6 +4770,7 @@ export class BrowserApp {
         name: `${button.dataset.rollName ?? "Tirada"}${weaponComponents?` · ${weaponComponents.map(c=>`${c.name} (${spellDamageTypeName(c.damageType)||c.damageType})`).join(" + ")}`:""}`,
         expressions,
         mode,
+        ...metadata,
         ...(abilityCheck ? { abilityCheck } : {}),
       });
       if (manualState && character) {
@@ -4523,9 +4783,11 @@ export class BrowserApp {
       this.appendActionLog(`${button.dataset.rollName ?? "Tirada"}: ${result.summary}`, "roll");
       this.message = { kind: "success", text: `${result.summary}${useInspiration ? " · Inspiración usada." : ""}` };
       this.render();
+      return result;
     } catch (error) {
       this.message = { kind: "error", text: formatError(error) };
       this.render();
+      if (metadata) throw error;
     }
   }
 
@@ -4957,31 +5219,21 @@ export class BrowserApp {
         });
         this.acceptCharacterSnapshot(snapshot, `${spell.prepared ? "Despreparar" : "Preparar"} conjuro: ${spell.name}`);
       } else if (action === "cast") {
-        if (barbarianRaging(character)) throw new Error("No pod\u00e9s lanzar conjuros durante la furia.");
-        const slot = card?.querySelector<HTMLSelectElement>("[data-cast-slot-level]");
-        if (slot?.value === "ritual" && !["wizard","warlock","cleric","barbarian","bard","druid","sorcerer","monk","paladin"].includes(character.builder?.classKey ?? "")) {
-          if (!spellRitualAvailable(character,spell)) throw new Error("Este conjuro no se puede lanzar como ritual.");
-          const executionKey = card.dataset.combatExecutionKey;
-          const before = executionKey ? [...(this.combatExecutions.get(executionKey) ?? [])] : [];
-          const beforeDamage = executionKey ? this.combatExecutionDamage.get(executionKey) ?? null : null;
+        const plan = spellCastPlan(character,spell,card);
+        const slot = card.querySelector<HTMLSelectElement>('[data-cast-slot-level]');
+        if (slot?.selectedOptions[0]) slot.selectedOptions[0].dataset.spellDamage = plan.damage;
+        if (plan.ritualWithoutResource) {
+          const key = card.dataset.combatExecutionKey;
+          const before = key ? [...(this.combatExecutions.get(key) ?? [])] : [];
+          const beforeDamage = key ? this.combatExecutionDamage.get(key) ?? null : null;
           this.armCombatExecutionCard(card);
-          if (executionKey) this.recordCombatAction(`Lanzar ritual: ${spell.name}`, executionKey, before, beforeDamage);
-          this.message = { kind: "success", text: `${spell.name} lanzado como ritual, sin gastar espacio.` };
-          this.render();
-          return;
+          if (key) this.recordCombatAction(`Lanzar ritual: ${spell.name}`, key, before, beforeDamage);
+          this.message = {kind:'success',text:`${spell.name} lanzado como ritual, sin gastar espacio.`};
+          this.render(); return;
         }
-        const freeMode = wizardFreeModes(character,spell).find((m) => m.value === slot?.value && m.available);
-        if (!spellReady(spell,character) && !(slot?.value === "ritual" && spellRitualAvailable(character,spell)) && !freeMode) throw new Error("Prepará el conjuro antes de lanzarlo.");
-        const mode: WizardCastOptions["mode"] = freeMode ? freeMode.value as WizardCastOptions["mode"] : slot?.value === "ritual" && (!spell.casting || ["wizard","cleric","druid"].includes(spell.casting.kind) || ["warlock","barbarian","bard","druid","sorcerer","monk","paladin"].includes(character.builder?.classKey ?? "")) ? "ritual" : "slot";
-        const castLevel = mode?.startsWith("ki-") ? Number(mode.slice(3)) : mode !== "slot" || slot?.value === "ritual" ? spell.level : Number(slot?.value);
-        const overchannel = card.querySelector<HTMLInputElement>("[data-wizard-overchannel]")?.checked ?? false;
-        if (overchannel && slot?.selectedOptions[0]) slot.selectedOptions[0].dataset.spellDamage = (slot.selectedOptions[0].dataset.spellDamage ?? projectSpellDamageExpression(character,spell,castLevel)).replace(/(\d*)d(\d+)/gi,(_whole,count,sides) => String(Number(count || 1)*Number(sides)));
         const snapshot = await this.application.castCharacterSpell({
           ...command,
-          slotLevel: castLevel, mode,...sorcererCastOptions(card),
-          recoverSlotLevel: Number(card.querySelector<HTMLSelectElement>("[data-wizard-recover-slot]")?.value ?? 0),
-          createWard: card.querySelector<HTMLInputElement>("[data-wizard-create-ward]")?.checked ?? true,
-          overchannel,
+          ...plan.options,
         });
         this.acceptCharacterSnapshot(snapshot, `Lanzar conjuro: ${spell.name}`);
         this.armCombatExecutionCard(card);
@@ -6319,6 +6571,7 @@ export class BrowserApp {
   }
 
   private async persistCharacterForm(form: HTMLFormElement, renderAfterSave = true): Promise<boolean> {
+    if(this.workspaceConflict)return false;
     if (this.snapshot === null) return false;
     const data = new FormData(form);
     try {
@@ -6401,9 +6654,19 @@ export class BrowserApp {
       return true;
     } catch (error) {
       this.message = { kind: "error", text: formatError(error) };
-      await this.reload();
+      if(this.workspaceGuardInstalled)this.showWorkspaceSaveError(form,error);else await this.reload();
       return false;
     }
+  }
+
+  private showWorkspaceSaveError(form:HTMLFormElement,error:unknown):void {
+    let alert=form.querySelector<HTMLElement>('[data-workspace-save-error]');
+    if(!alert){alert=document.createElement('div');alert.dataset.workspaceSaveError='true';alert.setAttribute('role','alert');form.prepend(alert);}
+    alert.replaceChildren();
+    const text=document.createElement('p');text.textContent=formatError(error);
+    const discard=document.createElement('button');discard.type='button';discard.dataset.workspaceDiscard='true';discard.textContent='Descartar cambios y recargar';
+    discard.addEventListener('click',()=>{void (async()=>{if(!await confirmAction('Descartar borrador','Los cambios sin guardar se descartarán y se cargará la ficha actual.','Descartar'))return;this.workspaceConflict=false;this.characterFormDirty=false;await this.reload();})();});
+    alert.append(text,discard);
   }
 
   private readStringList(data: FormData, field: string): string[] {

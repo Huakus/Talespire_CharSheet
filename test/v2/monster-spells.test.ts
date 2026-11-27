@@ -57,9 +57,19 @@ describe("monster spellcasting", () => {
     expect(html).toContain('data-monster-spell-level');
     expect(html).toContain('data-roll-expression="1d20+7"');
     expect(html).toContain("CD 15");
+    expect(html).toContain('data-next-icon="shield-check"');
+    expect(html).toContain('<span>DES 15</span>');
+    expect(html).toContain('data-damage-tone="fire">Fuego</span>');
     expect(html).toContain('data-roll-expression="3d10"');
     expect(html).toContain("Reglas y descripción");
     expect(html).toContain("Missing Spell");
     expect(html).toContain("No se encontró una ficha");
+  });
+
+  it("keeps the target ability visible when a monster's save DC is missing", () => {
+    const {spellcasting: _casting,...unknown}=mage();
+    const html=renderMonsterSpellCards({...unknown,spells:['Fireball']},[]);
+    expect(html).toContain('<span>DES pendiente</span>');
+    expect(html).toContain('Falta la CD de conjuros del monstruo.');
   });
 });

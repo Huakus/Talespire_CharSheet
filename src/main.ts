@@ -13,9 +13,11 @@ import {
 } from "./infrastructure/talespire/talespire-campaign-blob-store";
 import "./ui/interface-shell.css";
 import { browserSymbiotePreferences } from "./ui/symbiote-preferences";
-import { startupInterface } from "./ui/interface-preference";
+import { loadTaleSpireListPreferences } from "./infrastructure/talespire/talespire-list-preferences";
+import { hasUnsavedFormFields } from "./ui/interface-switch-guard";
+import { startupInterface, type InterfaceRole, type InterfaceVersion } from "./ui/interface-preference";
 import { mountInterfaceShell } from "./ui/interface-shell";
-import { loadInterfaceViews, type InterfaceViews } from "./ui/interface-views";
+import { loadInterfaceViews, type InterfaceViews, type InterfaceView, type PlayerInterfaceView } from "./ui/interface-views";
 import { BrowserDiceRoller } from "./infrastructure/dice/browser-dice-roller";
 import { TaleSpireDiceRoller } from "./infrastructure/talespire/talespire-dice-roller";
 import { TaleSpireMiniatureAdapter } from "./infrastructure/talespire/talespire-miniature";
@@ -31,6 +33,9 @@ import { configureRemotePersistence, type RemoteCampaignServices } from "./ui/re
 declare global {
   interface Window {
     TS?: unknown;
+    __taleSpireCallbacks?: {
+      connect(handlers: Record<string, (event: unknown) => void>): void;
+    };
     onStateChangeEvent?: (event: { kind?: string }) => void;
     handleRollResult?: (event: unknown) => void;
     logSymbioteEvent?: (event: unknown) => void;
@@ -49,14 +54,28 @@ const discoveredAppRoot = document.querySelector<HTMLElement>("#app");
 if (!discoveredAppRoot) throw new Error("V2_APP_ROOT_NOT_FOUND");
 const appRoot: HTMLElement = discoveredAppRoot;
 const interfacePreferences = browserSymbiotePreferences();
-const interfaceVersion = startupInterface(interfacePreferences, window.location.search);
-appRoot.dataset.interfaceVersion = interfaceVersion;
-document.body.dataset.interfaceVersion = interfaceVersion;
-if (interfaceVersion === "next") {
-  try { document.documentElement.dataset.v2Theme = window.localStorage.getItem("talespire-5e-toolset:v2:theme") === "light" ? "light" : "dark"; }
-  catch { document.documentElement.dataset.v2Theme = "dark"; }
+let interfaceVersion:InterfaceVersion='classic';
+let activeView:InterfaceView|null=null;
+let activeListPreferences:import('./ui/symbiote-preferences').SymbiotePreferences|null=null;
+const characterSheets=new Set<PlayerInterfaceView>();
+const interfaceShell=mountInterfaceShell(appRoot,{current:interfaceVersion,preferences:interfacePreferences,ready:false,beforeChange:async()=>{
+  if(!activeView)return false;
+  for(const sheet of characterSheets){if(!await sheet.savePendingChanges()||sheet.canChangeInterface?.()===false)return false;}
+  if(activeView.canChangeInterface?.()===false)return false;
+  if(activeView.savePendingChanges&&!await activeView.savePendingChanges())return false;
+  if(hasUnsavedFormFields(document))return false;
+  await activeListPreferences?.flush();return true;
+}});
+function selectInterfaceRole(role:InterfaceRole):void{
+  interfaceVersion=startupInterface(interfacePreferences,window.location.search,role);
+  appRoot.dataset.interfaceVersion=interfaceVersion;document.body.dataset.interfaceVersion=interfaceVersion;
+  if(interfaceVersion==='next'){
+    try{document.documentElement.dataset.v2Theme=window.localStorage.getItem('talespire-5e-toolset:v2:theme')==='light'?'light':'dark';}
+    catch{document.documentElement.dataset.v2Theme='dark';}
+  }
+  interfaceShell.setContext(role,interfaceVersion);
 }
-const interfaceShell = mountInterfaceShell(appRoot, { current: interfaceVersion, preferences: interfacePreferences });
+async function startView(view:InterfaceView):Promise<void>{activeView=view;await view.start();interfaceShell.setReady(true);}
 let interfaceViews: Promise<InterfaceViews> | null = null;
 const selectedViews = (): Promise<InterfaceViews> => interfaceViews ??= loadInterfaceViews(interfaceVersion);
 void mountBackendStatus(appRoot);
@@ -83,6 +102,7 @@ function reportStartupFailure(error: unknown): void {
 async function startBrowserDevelopment(): Promise<void> {
   if (started) return;
   started = true;
+  selectInterfaceRole('player');
   const views = await selectedViews();
   const primaryRepository = new LocalStorageCampaignRepository(
     window.localStorage,
@@ -94,20 +114,24 @@ async function startBrowserDevelopment(): Promise<void> {
   const services = remoteServices as RemoteCampaignServices | null;
   const campaignContent = services?.content ?? null;
   const application = new CampaignApplication(repository);
-  void views.createPlayer(appRoot, application, {
+  void startView(views.createPlayer(appRoot, application, {
     storageLabel: "Almacenamiento de desarrollo del navegador",
     storageEventKey: primaryRepository.storageKey,
     diceRoller: new BrowserDiceRoller(),
     ...(services ? { subscribeCampaignChanges: services.subscribeCampaignChanges, issueReporter: services.issueReporter } : {}),
-    ...(services ? { loreReader: services.lore } : {}),
+    ...(services ? { loreReader: services.lore, playerNotes: services.playerNotes } : {}),
     ...(campaignContent ? { loadCustomContent: () => campaignContent.load(), refreshCustomContent: () => campaignContent.reload(), subscribeCustomContentChanges: (listener: () => void) => services!.subscribeContentChanges(listener), saveShop: (shop: Parameters<typeof campaignContent.saveShop>[0], previousKey?: string | null) => campaignContent.saveShop(shop, previousKey ?? null), saveMonster: (monster: Parameters<typeof campaignContent.saveMonster>[0], previousKey?: string | null) => campaignContent.saveMonster(monster, previousKey ?? null), executeMerchantTrade: (command: Parameters<typeof campaignContent.executeMerchantTrade>[0]) => campaignContent.executeMerchantTrade(command) } : {}),
-  }).start().catch(reportStartupFailure);
+  })).catch(reportStartupFailure);
 }
 
 async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
   if (started) return;
   started = true;
+  const clientRole = api.clients ? await resolveTaleSpireClientRole(api.clients) : "player";
+  selectInterfaceRole(clientRole);
   const views = await selectedViews();
+  const listPreferences = await loadTaleSpireListPreferences(api.localStorage.global, interfacePreferences);
+  activeListPreferences=listPreferences;
   const blobStore = new TaleSpireCampaignBlobStore(api.localStorage.campaign);
   const primaryRepository = new BlobCampaignRepository(
     blobStore,
@@ -119,7 +143,6 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
   const services = remoteServices as RemoteCampaignServices | null;
   const campaignContent = services?.content ?? null;
   const application = new CampaignApplication(repository);
-  const clientRole = api.clients ? await resolveTaleSpireClientRole(api.clients) : "player";
   const diceRoller = api.dice ? new TaleSpireDiceRoller(api.dice) : new BrowserDiceRoller();
   const miniature = new TaleSpireMiniatureAdapter(api);
   activeMiniatureAdapter = miniature;
@@ -137,7 +160,8 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
     if (collaboration) await collaboration.initialize();
     const combatRepository = new CombatSessionRepository(repository);
     const gmWorkspace = new GmWorkspaceApplication(combatRepository);
-    void views.createGm(appRoot, new EncounterApplication(combatRepository), {
+    void startView(views.createGm(appRoot, new EncounterApplication(combatRepository), {
+      listPreferences,
       ...(api.system?.clipboard ? { copyText: (text: string) => api.system!.clipboard!.setText(text) } : {}),
       ...(services?.canManageCharacters === false ? {} : {
         manageCharacter: (command) => application.administerCharacter(command),
@@ -146,12 +170,17 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
           const dialog = document.createElement("dialog"); dialog.className = "gm-character-sheet-dialog";
           const close = document.createElement("button"); close.type = "button"; close.textContent = "Guardar y volver al control GM";
           const body = document.createElement("div"); dialog.append(close, body); document.body.append(dialog); dialog.showModal();
-          const sheet = views.createPlayer(body, application, { storageLabel: "Hoja administrada por el GM", diceRoller, allowArchivedCharacters: true, canManageCharacters: true,
+          const sheet = views.createPlayer(body, application, { storageLabel: "Hoja administrada por el GM", listPreferences, diceRoller, allowArchivedCharacters: true, canManageCharacters: true,
+            ...(diceRoller instanceof TaleSpireDiceRoller ? {
+              subscribeDiceResults: (listener: Parameters<typeof diceRoller.subscribe>[0]) => diceRoller.subscribe(listener),
+              subscribeDiceCancellations: (listener: (key: string) => void) => diceRoller.subscribeCancellations(listener),
+            } : {}),
             ...(services ? { subscribeCampaignChanges: services.subscribeCampaignChanges } : {}),
             ...(campaignContent ? { loadCustomContent: () => campaignContent.load(), refreshCustomContent: () => campaignContent.reload() } : {}),
             ...(api.creatures ? { selectMiniature: () => miniature.selectFirst(), createMiniatureThumbnail: link => miniature.createThumbnail(link) } : {}),
           });
-          await sheet.start();
+          characterSheets.add(sheet);
+          try{await sheet.start();}catch(error){characterSheets.delete(sheet);sheet.stop();dialog.remove();throw error;}
           const select = body.querySelector<HTMLSelectElement>("#character-title-select");
           if (select) { select.value = id; select.dispatchEvent(new Event("change", { bubbles: true })); }
           const saveAndClose = async () => {
@@ -161,13 +190,13 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
           };
           close.addEventListener("click", () => { void saveAndClose(); });
           dialog.addEventListener("cancel", event => { event.preventDefault(); void saveAndClose(); });
-          dialog.addEventListener("close", () => { sheet.stop(); dialog.remove(); }, { once: true });
+          dialog.addEventListener("close", () => { characterSheets.delete(sheet);sheet.stop(); dialog.remove(); }, { once: true });
         },
       }),
       diceRoller,
       ...(diceRoller instanceof TaleSpireDiceRoller ? { subscribeDiceCancellations: (listener: (key: string) => void) => diceRoller.subscribeCancellations(listener) } : {}),
       ...(services ? { subscribeCampaignChanges: services.subscribeCampaignChanges, issueReporter: services.issueReporter } : {}),
-      ...(services ? { loreReader: services.lore } : {}),
+      ...(services ? { loreReader: services.lore, playerNotes: services.playerNotes } : {}),
       ...(diceRoller instanceof TaleSpireDiceRoller ? { subscribeDiceResults: (listener: Parameters<typeof diceRoller.subscribe>[0]) => diceRoller.subscribe(listener) } : {}),
       monsters: [],
       ...(campaignContent ? {
@@ -205,7 +234,7 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
         createMiniatureThumbnail: (creatureId) => miniature.createCreatureThumbnail(creatureId),
         subscribeMiniatureChanges: (listener) => miniature.subscribeChanges(listener),
       } : {}),
-    }, application).start().catch(reportStartupFailure);
+    }, application)).catch(reportStartupFailure);
     return;
   }
   const collaboration = api.sync && api.clients
@@ -213,13 +242,17 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
     : null;
   activeCollaboration = collaboration;
   if (collaboration) await collaboration.initialize();
-  void views.createPlayer(appRoot, application, {
+  void startView(views.createPlayer(appRoot, application, {
     storageLabel: "Almacenamiento de campaña de TaleSpire",
+    listPreferences,
     loadStorageUsage: () => primaryRepository.getStorageUsage(),
     diceRoller,
     ...(services ? { subscribeCampaignChanges: services.subscribeCampaignChanges, issueReporter: services.issueReporter } : {}),
-    ...(services ? { loreReader: services.lore } : {}),
-    ...(diceRoller instanceof TaleSpireDiceRoller ? { subscribeDiceResults: (listener: Parameters<typeof diceRoller.subscribe>[0]) => diceRoller.subscribe(listener) } : {}),
+    ...(services ? { loreReader: services.lore, playerNotes: services.playerNotes } : {}),
+    ...(diceRoller instanceof TaleSpireDiceRoller ? {
+      subscribeDiceResults: (listener: Parameters<typeof diceRoller.subscribe>[0]) => diceRoller.subscribe(listener),
+      subscribeDiceCancellations: (listener: (key: string) => void) => diceRoller.subscribeCancellations(listener),
+    } : {}),
     ...(collaboration
       ? {
           requestInitiativeList: () => collaboration.requestInitiativeList(),
@@ -253,31 +286,46 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
           createMiniatureThumbnail: (link: Parameters<typeof miniature.createThumbnail>[0]) => miniature.createThumbnail(link),
         }
       : {}),
-  }).start().catch(reportStartupFailure);
+  })).catch(reportStartupFailure);
 }
 
-const taleSpireApi = detectTaleSpireApi(window.TS);
-window.handleRollResult = (event) => { void activeTaleSpireDiceRoller?.handleRollEvent(event); };
-window.logSymbioteEvent = () => undefined;
-window.onCreatureStateChange = (event) => { activeMiniatureAdapter?.handleStateChange(event); };
-window.handleContentPackEvents = (event) => { activeMiniatureAdapter?.handleContentPackChange(event); };
-window.handleSyncEvents = (event) => {
-  void activeCollaboration?.handleSyncEvent(event);
-  void activeGmCollaboration?.handleSyncEvent(event);
+const taleSpireCallbacks = {
+  onStateChangeEvent: (event: unknown): void => {
+    if (!event || typeof event !== "object" || Reflect.get(event, "kind") !== "hasInitialized" || started) return;
+    // Injection happens after HTML scripts in some WebView load orders.
+    // Read the API at the event, rather than retaining the pre-injection value.
+    const api = detectTaleSpireApi(window.TS);
+    if (api) void startTaleSpire(api).catch(reportStartupFailure);
+    else reportStartupFailure(new Error("TaleSpire informó la inicialización sin un API de campaña disponible. Recargá el Symbiote."));
+  },
+  handleRollResult: (event: unknown) => { void activeTaleSpireDiceRoller?.handleRollEvent(event); },
+  logSymbioteEvent: () => undefined,
+  onCreatureStateChange: (event: unknown) => { activeMiniatureAdapter?.handleStateChange(event); },
+  handleContentPackEvents: (event: unknown) => { activeMiniatureAdapter?.handleContentPackChange(event); },
+  handleSyncEvents: (event: unknown) => {
+    void activeCollaboration?.handleSyncEvent(event);
+    void activeGmCollaboration?.handleSyncEvent(event);
+  },
+  handleSyncClientEvents: () => {
+    void activeCollaboration?.refreshClients();
+    void activeGmCollaboration?.refreshClients();
+  },
+  handleClientEvents: () => {
+    void activeCollaboration?.refreshClients();
+    void activeGmCollaboration?.refreshClients();
+  },
+  handlePlayerPermissionEvents: () => undefined,
+  handleChatMessage: () => undefined,
+  handleInitiativeEvents: (event: unknown) => { void activeGmCollaboration?.handleInitiativeEvent(event); },
 };
-window.handleSyncClientEvents = () => {
-  void activeCollaboration?.refreshClients();
-  void activeGmCollaboration?.refreshClients();
-};
-window.handleClientEvents = window.handleSyncClientEvents;
-window.handlePlayerPermissionEvents = () => undefined;
-window.handleChatMessage = () => undefined;
-window.handleInitiativeEvents = (event) => { void activeGmCollaboration?.handleInitiativeEvent(event); };
-if (taleSpireApi === null) {
-  void startBrowserDevelopment().catch(reportStartupFailure);
-} else {
-  appRoot.innerHTML = '<p class="welcome">Esperando la inicialización del API de TaleSpire…</p>';
-  window.onStateChangeEvent = (event): void => {
-    if (event.kind === "hasInitialized") void startTaleSpire(taleSpireApi).catch(reportStartupFailure);
-  };
+appRoot.innerHTML = '<p class="welcome">Esperando la inicialización del API de TaleSpire…</p>';
+if (window.__taleSpireCallbacks) window.__taleSpireCallbacks.connect(taleSpireCallbacks);
+else Object.assign(window, taleSpireCallbacks);
+
+function startAfterPageLoad(): void {
+  // TaleSpire injects at DOMContentLoaded by default. Absence during module
+  // evaluation is not evidence that we are in a standalone browser.
+  if (!started && window.TS === undefined) void startBrowserDevelopment().catch(reportStartupFailure);
 }
+if (document.readyState === "complete") startAfterPageLoad();
+else window.addEventListener("load", startAfterPageLoad, { once: true });

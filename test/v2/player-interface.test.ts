@@ -106,6 +106,20 @@ function harness(runtime: Partial<BrowserAppRuntime> = {}): BrowserAppViewHarnes
 }
 
 describe("player interface shell", () => {
+  it.each([
+    ['strength','FUE'], ['dexterity','DES'], ['constitution','CON'],
+    ['intelligence','INT'], ['wisdom','SAB'], ['charisma','CAR'],
+  ])('shows the save icon, target ability and DC for %s in play and edit', (ability, short) => {
+    const view=harness(),character=createCharacter('chr_11111111111111111111111111111111','Conjurador','2026-11-21T12:00:00.000Z');
+    character.abilities.intelligence=16;character.spellcasting.ability='intelligence';
+    character.spellcasting.spells=[spell('spl_11111111111111111111111111111111','Efecto con salvación',true,{...ritualDefinition,name:'Efecto con salvación',attackType:'save',saveAbility:ability})];
+    view.activeSheetTab='spells';
+    for(const mode of ['play','edit'] as const){
+      view.sheetMode=mode;
+      expect(view.renderCharacterForm(character)).toMatch(new RegExp(`class="save-difficulty"[^>]*><svg[^>]*data-next-icon="shield-check"[\\s\\S]*?</svg><span>${short} 13</span>`));
+    }
+  });
+
   it("shows effective ability scores in play while keeping editable base scores", () => {
     const view = harness();
     const character = createCharacter(
@@ -865,7 +879,8 @@ describe("player interface shell", () => {
     expect(html).toContain('id="spell-search"');
     expect(html).toContain('data-spell-property-filter="ritual"');
     expect(html).toContain('data-spell-personal-filter="availability" data-spell-facet-value="ready"');
-    expect(html).toContain('<span>Listos para usar</span><strong>4</strong>');
+    // The other entries have no definition; preparation alone cannot make them usable.
+    expect(html).toContain('<span>Listos para usar</span><strong>1</strong>');
     expect(html).toContain('data-spell-property-filter="ritual" class="" aria-pressed="false"><span>Ritual</span><strong>1</strong>');
     expect(html).toContain('data-spell-property-filter="save" class="" aria-pressed="false"><span>Salvación</span><strong>0</strong>');
     expect(html).toContain('<span>Catálogo</span>');
@@ -922,7 +937,7 @@ describe("player interface shell", () => {
       attackType: "attack" as const,
       damageExpression: "2d6",
       upcastDamageExpression: "1d6",
-      damageType: "Rayo",
+      damageType: "Rayo/Frío",
     };
     character.spellcasting.spells = [
       spell("spl_77777777777777777777777777777777", levelThreeDefinition.name, true, levelThreeDefinition),
@@ -944,6 +959,7 @@ describe("player interface shell", () => {
     expect(card).toMatch(/<option value="9"[^>]*disabled/);
     expect(card).toContain('data-school-tone="necromancy"');
     expect(card).toContain('data-damage-tone="lightning"');
+    expect(card).toContain('data-damage-tone="cold">Frío</span>');
     expect(card).toContain('data-roll-expression="4d6"');
     expect(card).toContain('<strong data-spell-damage-readout>4d6</strong>');
     expect(card).toMatch(/data-combat-roll="attack"[^>]*disabled>Ataque<\/button>/);
@@ -981,6 +997,7 @@ describe("player interface shell", () => {
     expect(editCard).toMatch(/<option value="7"[^>]*disabled/);
     expect(editCard).toContain('data-school-tone="necromancy"');
     expect(editCard).toContain('data-damage-tone="lightning"');
+    expect(editCard).toContain('data-damage-tone="cold">Frío</span>');
   });
 
   it("combines characteristic filters with AND and shows a clear empty result", () => {

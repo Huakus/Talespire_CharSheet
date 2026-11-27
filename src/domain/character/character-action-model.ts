@@ -42,6 +42,10 @@ export const CharacterActionV2Schema = z.object({
 export const CharacterActionDraftSchema = CharacterActionV2Schema.omit({
   id: true,
 });
+export const CharacterActionSettingsSchema = CharacterActionV2Schema.pick({
+  ability:true,proficient:true,attackBonus:true,damageBonus:true,rollMode:true,
+}).strict();
+export type CharacterActionSettings = z.infer<typeof CharacterActionSettingsSchema>;
 
 export type CharacterActionV2 = z.infer<typeof CharacterActionV2Schema>;
 export type CharacterActionDraft = z.infer<typeof CharacterActionDraftSchema>;

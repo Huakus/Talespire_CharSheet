@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spellLaunchState } from '../../src/ui/spell-launch-state';
 import { afterEach, describe, expect, it } from "vitest";
 import { BrowserApp } from "../../src/ui/browser-app";
 import { spellLearningOrigin, spellPersonalInfo, type SpellPersonalFacet } from "../../src/ui/spell-casting-filters";
@@ -20,7 +21,6 @@ type View = {
   spellPersonalFilters: Record<SpellPersonalFacet, Set<string>>;
   render(): void; renderSpellsPlay(c: CharacterV2): string;
   visibleSpellEntries(c: CharacterV2): { spell: CharacterSpellV2; known: boolean }[];
-  spellLaunchState(c: CharacterV2, s: CharacterSpellV2): { canLaunch: boolean };
 };
 function app(root = document.createElement("div")) {
   return new BrowserApp(root, new CampaignApplication(new InMemoryCampaignRepository()), { storageLabel: "test", diceRoller: { roll: async () => ({ kind: "rolled", totals: [10], summary: "ok" }) } }) as unknown as View;
@@ -66,11 +66,11 @@ describe("personal spell filters", () => {
     c.spellcasting.wizard!.bookAvailable = false;
     const familiar = c.spellcasting.spells.find((s) => s.casting?.key === "find-familiar")!;
     familiar.prepared = false;
-    expect(view.spellLaunchState(c, familiar).canLaunch).toBe(false);
+    expect(spellLaunchState(c, familiar).canLaunch).toBe(false);
   });
 
   it("handles spontaneous casters, pact slots, at-will invocations and limited innate resources", () => {
-    const c = createCharacter(id, "Fuentes mixtas", time), view = app();
+    const c = createCharacter(id, "Fuentes mixtas", time);
     c.spellcasting.slots["1"] = { maximum: 1, used: 1 };
     const bard = learned(1, "sleep", "builder:bard", "slots", false);
     const paladin = learned(5, "bless", "builder:paladin", "slots", false);
@@ -80,20 +80,20 @@ describe("personal spell filters", () => {
     const traitId = "trt_11111111111111111111111111111111";
     innate.casting!.traitId = traitId;
     c.traits = [CharacterTraitGroupV2Schema.parse({ id: "trg_11111111111111111111111111111111", order: 0, title: "Usos", collapsed: false, traits: [{ id: traitId, order: 0, name: "Magia racial", description: "", collapsed: false, uses: { maximum: 1, used: 1, reset: "long-rest" }, adjustment: null, effect: { active: false, description: "" } }] })];
-    expect(view.spellLaunchState(c, bard).canLaunch).toBe(false);
-    expect(view.spellLaunchState(c, pact).canLaunch).toBe(false);
-    expect(view.spellLaunchState(c, atWill).canLaunch).toBe(true);
-    expect(view.spellLaunchState(c, innate).canLaunch).toBe(false);
+    expect(spellLaunchState(c, bard).canLaunch).toBe(false);
+    expect(spellLaunchState(c, pact).canLaunch).toBe(false);
+    expect(spellLaunchState(c, atWill).canLaunch).toBe(true);
+    expect(spellLaunchState(c, innate).canLaunch).toBe(false);
     c.spellcasting.slots["1"]!.used = 0;
-    expect(view.spellLaunchState(c, bard).canLaunch).toBe(true);
-    expect(view.spellLaunchState(c, pact).canLaunch).toBe(true);
-    expect(view.spellLaunchState(c, paladin).canLaunch).toBe(false);
+    expect(spellLaunchState(c, bard).canLaunch).toBe(true);
+    expect(spellLaunchState(c, pact).canLaunch).toBe(true);
+    expect(spellLaunchState(c, paladin).canLaunch).toBe(false);
     paladin.prepared = true;
-    expect(view.spellLaunchState(c, paladin).canLaunch).toBe(true);
+    expect(spellLaunchState(c, paladin).canLaunch).toBe(true);
     // Remaining slots cannot substitute for a depleted racial use.
-    expect(view.spellLaunchState(c, innate).canLaunch).toBe(false);
+    expect(spellLaunchState(c, innate).canLaunch).toBe(false);
     c.traits[0]!.traits[0]!.uses.used = 0;
-    expect(view.spellLaunchState(c, innate).canLaunch).toBe(true);
+    expect(spellLaunchState(c, innate).canLaunch).toBe(true);
   });
 
   it("combines origins with OR and intersects attributes, readiness, search and level", async () => {

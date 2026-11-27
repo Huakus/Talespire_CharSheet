@@ -114,6 +114,7 @@ export const CharacterInventoryItemFieldsSchema = z.object({
   category: z.string(),
   description: z.string(),
   properties: z.array(z.string()),
+  personalNotes: z.string().optional(),
   equipped: z.boolean(),
   attuned: z.boolean(),
   requiresAttunement: z.boolean(),
@@ -166,17 +167,17 @@ export const CharacterInventoryItemFieldsSchema = z.object({
 });
 
 type ItemFields = z.infer<typeof CharacterInventoryItemFieldsSchema>;
-type WithOptionalRules<T extends { rules?: unknown }> = Omit<T, "rules" | "identification"> & { rules?: NonNullable<ItemFields["rules"]>; identification?: NonNullable<ItemFields["identification"]> };
+type WithOptionalRules<T extends { rules?: unknown }> = Omit<T, "rules" | "identification" | "personalNotes"> & { personalNotes?: string; rules?: NonNullable<ItemFields["rules"]>; identification?: NonNullable<ItemFields["identification"]> };
 export const CharacterInventoryItemV2Schema = CharacterInventoryItemFieldsSchema.transform((value): WithOptionalRules<ItemFields> => {
-  const { rules, identification, ...rest } = value;
-  return { ...rest, ...(rules === undefined ? {} : { rules }), ...(identification === undefined ? {} : { identification }) };
+  const { rules, identification, personalNotes, ...rest } = value;
+  return { ...rest, ...(personalNotes === undefined ? {} : {personalNotes}), ...(rules === undefined ? {} : { rules }), ...(identification === undefined ? {} : { identification }) };
 });
 const DraftFieldsSchema = CharacterInventoryItemFieldsSchema.omit({
   id: true,
 });
 export const CharacterInventoryItemDraftSchema = DraftFieldsSchema.transform((value): WithOptionalRules<z.infer<typeof DraftFieldsSchema>> => {
-  const { rules, identification, ...rest } = value;
-  return { ...rest, ...(rules === undefined ? {} : { rules }), ...(identification === undefined ? {} : { identification }) };
+  const { rules, identification, personalNotes, ...rest } = value;
+  return { ...rest, ...(personalNotes === undefined ? {} : {personalNotes}), ...(rules === undefined ? {} : { rules }), ...(identification === undefined ? {} : { identification }) };
 });
 
 export type CharacterInventoryItemV2 = z.infer<typeof CharacterInventoryItemV2Schema>;
@@ -186,3 +187,10 @@ export type InventoryBonus = z.infer<typeof InventoryBonusSchema>;
 export type InventoryFeature = z.infer<typeof InventoryFeatureSchema>;
 export type InventoryFeatureKind = z.infer<typeof InventoryFeatureKindSchema>;
 export type InventoryFeatureRoll = z.infer<typeof InventoryFeatureRollSchema>;
+
+export const InventoryPersonalSettingsSchema = z.strictObject({
+  quantity: z.number().int().positive(),
+  group: z.string().trim().min(1),
+  personalNotes: z.string(),
+});
+export type InventoryPersonalSettings = z.infer<typeof InventoryPersonalSettingsSchema>;

@@ -1,4 +1,4 @@
-import { readFile, writeFile, access } from 'node:fs/promises';
+import { readFile, writeFile, access, readdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +13,10 @@ const html = await readFile(target, 'utf8');
 const before = html.slice(0, html.indexOf(start));
 const after = html.slice(html.indexOf(end) + end.length);
 if (!html.includes(start) || !html.includes(end)) throw new Error('Missing sprite markers');
-const source = before + after;
+// Include production references so regenerating the prototype does not drop app-only icons.
+const nextDirectory = join(project, 'src/ui/next');
+const production = await Promise.all((await readdir(nextDirectory)).filter(name => name.endsWith('.ts') && name !== 'next-icons.ts').map(name => readFile(join(nextDirectory,name),'utf8')));
+const source = before + after + production.join('\n');
 const names = [...new Set([...source.matchAll(/['"]([a-z][a-z0-9-]*)['"]/g)].map(match => match[1]))].sort();
 const symbols = [];
 for (const name of names) {

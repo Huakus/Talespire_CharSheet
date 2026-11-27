@@ -4,7 +4,7 @@ import { bindGuidedEquipmentCatalog } from "../../domain/equipment/guided-equipm
 import type { EquipmentCatalogDraft } from "../../domain/equipment/equipment-catalog";
 import { storeEquipmentSpell, castEquipmentStoredSpell } from "../../domain/equipment/equipment-spell-storage";
 import { syncInventorySpellGrants } from "../../domain/character/item-spells";
-import { spendInventoryItemCharges, consumeInventoryUnit, performLucentCoreAction, useInventoryHealingFeature, administerInventoryHealingFeature, unpackInventoryPack, eatInventoryFood, type LucentCoreAction } from "../../domain/character/character-inventory";
+import { setInventoryPersonalSettings, spendInventoryItemCharges, consumeInventoryUnit, performLucentCoreAction, useInventoryHealingFeature, administerInventoryHealingFeature, unpackInventoryPack, eatInventoryFood, type LucentCoreAction } from "../../domain/character/character-inventory";
 import { equipmentPackContents } from "../../domain/equipment/equipment-packs";
 import { useEquipmentConsumable, performEquipmentEffectAction, type EquipmentConsumableAction, type EquipmentEffectAction } from "../../domain/equipment/equipment-consumables";
 import { reconcileEquipmentActiveEffects } from "../../domain/equipment/equipment-active-effects";
@@ -54,6 +54,8 @@ import {
   CharacterActionDraftSchema,
   removeCharacterAction,
   upsertCharacterAction,
+  setCharacterActionSettings,
+  type CharacterActionSettings,
   type CharacterActionDraft,
 } from "../../domain/character/character-actions";
 import {
@@ -89,6 +91,8 @@ import {
   setCharacterSpellFavorite,
   setCharacterSpellPrepared,
   setSpellcastingSettings,
+  setSpellcastingProfile,
+  type SpellcastingProfile,
   setSpellSlots,
   upsertCharacterSpell,
   type CharacterSpellDraft,
@@ -334,6 +338,7 @@ export interface SetSpellcastingSettingsCommand {
   expectedCampaignChecksum: string;
   updatedAt?: string;
 }
+export interface SetSpellcastingProfileCommand extends CharacterContentCommandBase { profile: SpellcastingProfile; }
 
 export interface CharacterContentCommandBase {
   characterId: string;
@@ -797,6 +802,12 @@ export class CampaignApplication {
     );
   }
 
+  async setCharacterActionSettings(command:RemoveCharacterActionCommand & {settings:CharacterActionSettings}):Promise<CampaignSnapshot>{
+    return this.applyCharacterMutation(command,(character,updatedAt)=>setCharacterActionSettings(character,command.actionId,command.settings,{
+      expectedRevision:command.expectedCharacterRevision,updatedAt,
+    }));
+  }
+
   async upsertInventoryItem(
     command: UpsertInventoryItemCommand,
   ): Promise<CampaignSnapshot> {
@@ -924,6 +935,10 @@ export class CampaignApplication {
         updatedAt,
       }),
     );
+  }
+
+  async setInventoryPersonalSettings(command: InventoryItemCommand & {settings: import('../../domain/character/character-inventory-model').InventoryPersonalSettings}): Promise<CampaignSnapshot> {
+    return this.applyCharacterMutation(command,(character,updatedAt)=>setInventoryPersonalSettings(character,command.itemId,command.settings,{expectedRevision:command.expectedCharacterRevision,updatedAt}));
   }
 
   async useInventoryFeature(
@@ -1171,6 +1186,7 @@ export class CampaignApplication {
     if (command.quantity > item.quantity) {
       throw new Error(`Sólo hay ${item.quantity} unidad(es) disponibles de ${item.name}.`);
     }
+    if(command.quantity<item.quantity&&(item.charges||item.features.some(feature=>feature.uses)||item.rules?.storage||item.effect.active||item.features.some(feature=>feature.active)))throw new Error('Separá las copias con recursos o efectos individuales antes de transferir parte de la pila.');
     const updatedAt = command.updatedAt ?? new Date().toISOString();
     const sourceInventory = command.quantity === item.quantity
       ? removeInventoryItem(source, item.id, {
@@ -1189,7 +1205,11 @@ export class CampaignApplication {
       quantity: command.quantity,
       equipped: false,
       attuned: false,
+      effect: {...item.effect,active:false},
+      features:item.features.map(feature=>({...feature,active:false})),
     };
+    if(transferredItem.rules?.flight)transferredItem.rules.flight={flying:false,descending:false,prepaidSeconds:0,idleSeconds:0,altitudeFeet:0};
+    if(transferredItem.rules?.lucentCore)transferredItem.rules.lucentCore={...transferredItem.rules.lucentCore,active:null,remainingRounds:0};
     const targetStack = target.inventory.find((entry) => inventoryItemsCanStack(transferredItem, entry));
     const targetUpdated = upsertInventoryItem(target, targetStack
       ? { ...targetStack, quantity: targetStack.quantity + command.quantity }
@@ -1419,6 +1439,12 @@ export class CampaignApplication {
         updatedAt,
       }),
     );
+  }
+
+  async setSpellcastingProfile(command: SetSpellcastingProfileCommand): Promise<CampaignSnapshot> {
+    return this.applyCharacterMutation(command, (character, updatedAt) => setSpellcastingProfile(character, command.profile, {
+      expectedRevision: command.expectedCharacterRevision, updatedAt,
+    }));
   }
 
   async upsertTraitGroup(command: UpsertTraitGroupCommand): Promise<CampaignSnapshot> {

@@ -1,4 +1,5 @@
 import { martialConditionImmune,martialResourceEffects } from "./martial-play";
+import { builderFeats } from "./fighter-build-rules";
 import { sorcererResourceEffects } from "./sorcerer-play";
 import { resetRangerAfterRest } from "./ranger-play";
 import { endBarbarianRage,barbarianMindlessRage } from "./barbarian-rules";
@@ -53,7 +54,7 @@ export const CharacterResourceCommandSchema = z.discriminatedUnion("kind", [
     healing: z.number().int().nonnegative(),
   }),
   z.object({ kind: z.literal("long-rest") }),
-  z.object({ kind: z.literal("short-rest") }),
+  z.object({ kind: z.literal("short-rest"), hitDiceRolls: z.array(z.number().int().positive()).optional() }),
   z.object({
     kind: z.literal("adjust-currency"),
     denomination: CurrencyDenominationSchema,
@@ -102,6 +103,12 @@ export interface ResourceCommandResult {
   effects: ResourceCommandEffects;
 }
 
+export function hitDieHealing(character: CharacterV2, roll: number): number {
+  const constitution = abilityModifier(projectAbilityScore(character, "constitution"));
+  const durable = character.builder && builderFeats(character.builder).some(({feat}) => feat.key === "durable");
+  return Math.max(durable ? Math.max(2, 2 * constitution) : 0, roll + constitution);
+}
+
 export function applyCharacterResourceCommand(
   input: CharacterV2,
   commandInput: CharacterResourceCommand,
@@ -119,7 +126,7 @@ export function applyCharacterResourceCommand(
 
   if (["short-rest","long-rest"].includes(command.kind)) endBarbarianRage(character);
   if (["short-rest", "long-rest"].includes(command.kind)) resetRestoredEquipmentSlots(character, command.kind);
-  if (druidShapeActive(character) && command.kind === "spend-hit-dice") throw new Error("En Forma Salvaje usás los Dados de Golpe de la criatura. Registrá su curación con Curar y sus dados en el bloque de la forma, o revertí para gastar los de la ficha base.");
+  if (druidShapeActive(character) && (command.kind === "spend-hit-dice" || command.kind === "short-rest" && command.hitDiceRolls?.length)) throw new Error("En Forma Salvaje usás los Dados de Golpe de la criatura. Registrá su curación con Curar y sus dados en el bloque de la forma, o revertí para gastar los de la ficha base.");
   if (command.kind === "add-condition" && command.key === "poisoned" && character.builder?.classKey === "druid" && druidCircle(character.builder) === "land" && character.identity.level >= 10) throw new Error("Protección de la Naturaleza te hace inmune al veneno.");
   if (command.kind === "add-condition" && character.builder?.classKey === "barbarian" && command.key === "raging") throw new Error("Inici\u00e1 Furia desde el panel de B\u00e1rbaro para gestionar sus usos.");
   if (command.kind === "add-condition" && barbarianMindlessRage(character) && ["frightened","charmed"].includes(command.key)) throw new Error("Furia Inconsciente te hace inmune a ese estado durante la furia.");
@@ -253,6 +260,16 @@ export function applyCharacterResourceCommand(
       break;
     }
     case "short-rest": {
+      const rolls = command.hitDiceRolls ?? [];
+      if (rolls.length > combat.hitDice.remaining) throw new InsufficientHitDiceError(rolls.length, combat.hitDice.remaining);
+      if (rolls.some(roll => roll > combat.hitDice.dieSize)) throw new Error("El resultado no corresponde al Dado de Golpe del personaje.");
+      if (rolls.length) {
+        const before = combat.hitPoints.current;
+        combat.hitPoints.current = Math.min(combat.hitPoints.maximum, before + rolls.reduce((sum, roll) => sum + hitDieHealing(character, roll), 0));
+        combat.hitDice.remaining -= rolls.length;
+        combat.hitDice.current = String(combat.hitDice.remaining);
+        effects.hitPointsChangedBy = combat.hitPoints.current - before;
+      }
       elapseDruidHours(character,1);
       if (character.builder?.classKey === "warlock") spellcasting = { ...character.spellcasting,slots: Object.fromEntries(Object.entries(character.spellcasting.slots).map(([level,state]) => [level,{ ...state,used: Number(level) === pactSlots(character.identity.level).level ? 0 : state.used }])) };
       inventory = character.inventory.map((item) => resetInventoryItemResources(item, "short-rest", character));

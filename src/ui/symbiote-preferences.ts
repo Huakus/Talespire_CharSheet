@@ -13,6 +13,8 @@ function scopedKey(key: string): string {
 export class SymbiotePreferences {
   constructor(private readonly storage: PreferenceStorage | null) {}
 
+  async flush(): Promise<void> {}
+
   get(key: string): string | null {
     try { return this.storage?.getItem(scopedKey(key)) ?? null; }
     catch { return null; }

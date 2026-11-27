@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   normalizeUiQuantity,
   renderUiButton,
@@ -21,6 +22,17 @@ import {
 } from "../../src/ui/design-system/theme";
 
 describe("UI design system", () => {
+  it("keeps damage type text readable on card surfaces in both themes and the offline prototype", () => {
+    const [dark,light]=readFileSync('src/ui/design-system/tokens.css','utf8').split(':root[data-v2-theme="light"]');
+    for(const [tokens,backgrounds] of [[dark,['#171d16','#1f271e','#20252b']],[light,['#f8faf6','#ffffff']]] as const){
+      const colors=[...tokens!.matchAll(/--ui-damage-([a-z]+):\s*(#[0-9a-f]{6});/g)];
+      expect(colors).toHaveLength(14);
+      for(const [,type,color] of colors)for(const background of backgrounds){
+        expect(uiContrastRatio(color!,background),`${type} on ${background}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("normalizes valid accent colors and rejects values that could escape a style attribute", () => {
     expect(normalizeUiHexColor("6F96C4")).toBe("#6f96c4");
     expect(normalizeUiHexColor("#abc")).toBe("#aabbcc");

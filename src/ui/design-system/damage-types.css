@@ -1,0 +1,16 @@
+.damage-type { color:var(--semantic-tone, var(--ui-text-secondary)); font-style:normal; font-weight:650; }
+[data-damage-tone="acid"] { --semantic-tone:var(--ui-damage-acid); }
+[data-damage-tone="bludgeoning"] { --semantic-tone:var(--ui-damage-bludgeoning); }
+[data-damage-tone="cold"] { --semantic-tone:var(--ui-damage-cold); }
+[data-damage-tone="fire"] { --semantic-tone:var(--ui-damage-fire); }
+[data-damage-tone="force"] { --semantic-tone:var(--ui-damage-force); }
+[data-damage-tone="lightning"] { --semantic-tone:var(--ui-damage-lightning); }
+[data-damage-tone="necrotic"] { --semantic-tone:var(--ui-damage-necrotic); }
+[data-damage-tone="piercing"] { --semantic-tone:var(--ui-damage-piercing); }
+[data-damage-tone="poison"] { --semantic-tone:var(--ui-damage-poison); }
+[data-damage-tone="psychic"] { --semantic-tone:var(--ui-damage-psychic); }
+[data-damage-tone="radiant"] { --semantic-tone:var(--ui-damage-radiant); }
+[data-damage-tone="slashing"] { --semantic-tone:var(--ui-damage-slashing); }
+[data-damage-tone="thunder"] { --semantic-tone:var(--ui-damage-thunder); }
+[data-damage-tone="healing"] { --semantic-tone:var(--ui-damage-healing); }
+[data-damage-tone="neutral"] { --semantic-tone:var(--ui-text-secondary); }

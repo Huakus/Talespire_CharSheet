@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Window, type HTMLButtonElement, type HTMLFormElement, type HTMLOptionElement, type HTMLInputElement, type HTMLSelectElement, type HTMLElement } from "happy-dom";
+import { Window, type HTMLButtonElement, type HTMLDetailsElement, type HTMLTextAreaElement, type HTMLFormElement, type HTMLOptionElement, type HTMLInputElement, type HTMLSelectElement, type HTMLElement } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const html = readFileSync("docs/v2/ui-redesign/compact-icon-sheet.html", "utf8");
@@ -16,6 +16,169 @@ function openPrototype(setup = '') {
 beforeEach(() => { browser = openPrototype(); });
 afterEach(async () => { await browser.happyDOM.abort(); vi.restoreAllMocks(); network.mockClear(); });
 
+it('reviews role defaults and independent local interface choices without changing the running app',()=>{
+  const menu=()=>browser.document.querySelector('.ic-interface-menu')!;
+  expect(menu().textContent).toContain('jugador: Nueva');change('[name="interface"]','classic');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');
+  change('#ic-review-role','gm');expect(menu().textContent).toContain('GM: Tradicional');change('[name="interface"]','next');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');
+  change('#ic-review-role','player');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');change('[name="interface"]','default');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps campaign notes shared across characters and preserves a draft after another player edits',()=>{
+  click('route:notes');expect(browser.document.querySelector('.ic-sheet')!.textContent).toContain('Notas de campaña');click('open-note:new');
+  const write=(name:string,value:string)=>{const field=browser.document.querySelector<HTMLInputElement>(`.ic-dialog [name="${name}"]`)!;field.value=value;field.dispatchEvent(new browser.Event('change',{bubbles:true}));};
+  write('name','Pistas compartidas');write('body','Texto de la sesión');browser.document.querySelector('form[data-form="note"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+  change('[name="character"]','mira');expect(browser.document.querySelector('.ic-list')!.textContent).toContain('Pistas compartidas');
+  const edit=browser.document.querySelector<HTMLButtonElement>('[data-action^="open-note:shared-note"]')!;edit.click();write('body','Mi borrador');click('demo-note-remote');
+  browser.document.querySelector('form[data-form="note"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+  expect(browser.document.querySelector<HTMLTextAreaElement>('.ic-dialog [name="body"]')!.value).toBe('Mi borrador');expect(browser.document.querySelector('.ic-dialog')!.textContent).toContain('Otra persona');
+  click('reload-shared-note');expect(browser.document.querySelector<HTMLTextAreaElement>('.ic-dialog [name="body"]')!.value).toBe('Versión de otro jugador');expect(network).not.toHaveBeenCalled();
+});
+
+it('previews actions with attack, matching result, damage or a miss cross, and a repeated action',()=>{
+  click('route:actions');
+  expect(browser.document.querySelector('[data-action="demo-action-damage:attack"]')).toBeNull();
+  click('demo-action-attack:attack');
+  expect(browser.document.querySelector('[data-action="demo-action-damage:attack"]')).toBeNull();
+  click('demo-action-result:attack');
+  expect(browser.document.querySelector('[data-action="demo-action-cancel:attack"]')).toBeTruthy();
+  click('demo-action-cancel:attack');
+  expect(browser.document.querySelector('[data-action="demo-action-attack:attack"]')).toBeTruthy();
+  click('demo-action-attack:attack');click('demo-action-result:attack');click('demo-action-damage:attack');
+  expect(browser.document.querySelector('[data-action="demo-action-attack:attack"]')).toBeNull();
+  click('demo-action-result:attack');expect(browser.document.querySelector('[data-action="demo-action-attack:attack"]')).toBeTruthy();
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('previews a personal action editor and keeps source rules read-only and changes character-local',()=>{
+  click('route:actions');click('open-action-editor');
+  const form=browser.document.querySelector<HTMLFormElement>('[data-form="action-profile"]')!;
+  form.querySelector<HTMLInputElement>('[name="actionName"]')!.value='Golpe propio de revisión';
+  form.querySelector<HTMLInputElement>('[name="actionDamage"]')!.value='2d6';
+  form.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+  click('editor-select-action:item');
+  expect(browser.document.querySelector('.ae-editor textarea,.ae-editor [name="actionDamage"],.ae-editor [name="actionName"]')).toBeNull();
+  click('close');expect(browser.document.querySelector('.na-list')!.textContent).toContain('Golpe propio de revisión');
+  click('route:summary');change('[name="character"]','mira');click('route:actions');
+  expect(browser.document.querySelector('.na-list')!.textContent).not.toContain('Golpe propio de revisión');
+  expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('previews a character-only spell editor with slot and membership changes but no editable spell rules',()=>{
+  click('route:spells');click('open-spell-editor');
+  expect(browser.document.querySelector('.se-editor')).toBeTruthy();
+  expect(browser.document.querySelector('.se-editor textarea,.se-editor [name="description"],.se-editor [name="damage"]')).toBeNull();
+  const form=browser.document.querySelector<HTMLFormElement>('[data-form="spell-profile"]')!;
+  form.querySelector<HTMLInputElement>('[name="spellAttackBonus"]')!.value='2';
+  form.querySelector<HTMLInputElement>('[name="slotMax1"]')!.value='5';
+  form.querySelector<HTMLInputElement>('[name="slotUsed1"]')!.value='1';
+  form.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+  expect(browser.document.querySelector<HTMLInputElement>('[name="slotMax1"]')!.value).toBe('5');
+  click('editor-add-spell');expect(browser.document.querySelector('.se-editor')!.textContent).toContain('Conjuro del alba');
+  click('editor-remove-spell:editor-dawn');
+  expect(browser.document.querySelector('[data-action="editor-remove-spell:editor-dawn"]')).toBeNull();
+  click('close');expect(browser.document.querySelector('[aria-label="Espacios de nivel 1"]')!.getAttribute('aria-valuenow')).toBe('4');
+  expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('previews attack, damage and the miss cross with cost delayed until a synthetic result',async()=>{
+  await browser.happyDOM.abort();browser=openPrototype("char().spells.find(s=>s.id==='firebolt').level=1");
+  click('route:spells');
+  const remaining=()=>browser.document.querySelector('[aria-label="Espacios de nivel 1"]')!.getAttribute('aria-valuenow');
+  expect(browser.document.querySelector('[data-action="cast-spell:firebolt"]')).toBeNull();
+  click('spell-attack:firebolt');expect(remaining()).toBe('3');
+  expect(browser.document.querySelector('[data-action="spell-damage:firebolt"]')).toBeNull();
+  click('spell-result:firebolt');expect(remaining()).toBe('3');
+  expect(browser.document.querySelector('[data-action="spell-cancel:firebolt"]')).toBeTruthy();
+  click('spell-cancel:firebolt');expect(remaining()).toBe('2');
+  click('spell-attack:firebolt');click('spell-result:firebolt');click('spell-damage:firebolt');expect(remaining()).toBe('2');
+  click('spell-result:firebolt');expect(remaining()).toBe('1');expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps synthetic filter choices across characters and restores them offline after reopening',async()=>{
+  click('route:spells');checkReviewValues('spells','level',['0','3']);
+  reviewFilterCommand('spells','direction','level');
+  click('route:summary');change('[name="character"]','mira');click('route:spells');
+  const chip=()=>browser.document.querySelector<HTMLButtonElement>('.nf-chip[data-next-list="spells"][data-filter-id="level"]')!;
+  expect(chip().textContent).toContain('2 opciones');
+  const key='talespire:prototype:filters:spells',saved=browser.localStorage.getItem(key)!;
+  expect(saved).toBeTruthy();await browser.happyDOM.abort();
+  browser=openPrototype(`localStorage.setItem(${JSON.stringify(key)},${JSON.stringify(saved)})`);
+  click('route:spells');expect(chip().textContent).toContain('2 opciones');
+  chip().click();expect(browser.document.querySelector<HTMLButtonElement>('[data-next-list="spells"][data-filter-command="direction"][data-filter-id="level"]')!.textContent).toContain('Descendente');
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('prepares rest choices and staged synthetic dice before applying to only the selected character',async()=>{
+  await browser.happyDOM.abort();
+  browser=openPrototype('char().hp=40;char().hitDice.remaining=2;');
+  click('open-rest');
+  const maximum=Number(browser.document.querySelector('.nr-context strong')!.textContent!.split('/')[1]);
+  expect(browser.document.querySelectorAll('.nr-rest-choice')).toHaveLength(2);
+  expect(browser.document.querySelector('.nr-hit-dice,[data-rest-character]')).toBeNull();
+  click('choose-rest:short');click('rest-roll');
+  expect(browser.document.querySelector<HTMLButtonElement>('[data-action="rest:short"]')!.disabled).toBe(true);
+  expect(browser.document.querySelector('.nr-context')!.textContent).toContain('40/');
+  click('rest-result');
+  expect(browser.document.querySelector('.nr-context')!.textContent).toContain('40/');
+  expect(browser.document.querySelectorAll('.nr-rolls li')).toHaveLength(1);
+  click('rest:short');
+  expect(browser.document.querySelector('.nr-context')!.textContent).toContain('46/');
+  click('rest-back');click('choose-rest:long');
+  expect(browser.document.querySelector('.nr-context')!.textContent).toContain('46/');
+  expect(browser.document.querySelector('.nr-hit-dice')).toBeNull();
+  click('rest:long');
+  expect(browser.document.querySelector('.nr-context strong')!.textContent).toBe(`${maximum}/${maximum}`);
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps recovery fields and resource status together, retains focus and prevents a second use',()=>{
+  click('use-resource');
+  expect(browser.document.querySelector('.nr-resource-panel .nr-count')!.textContent).toBe('1/1');
+  const field=browser.document.querySelector<HTMLInputElement>('[name="slot-1"]')!;
+  field.value='1';field.dispatchEvent(new browser.Event('change',{bubbles:true}));
+  expect(browser.document.activeElement).toBe(browser.document.querySelector('[name="slot-1"]'));
+  const form=browser.document.querySelector<HTMLFormElement>('form[data-form="arcane"]')!;
+  expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  form.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+  expect(browser.document.querySelector('.nr-resource-panel .nr-count')!.textContent).toBe('0/1');
+  expect(browser.document.querySelector<HTMLButtonElement>('form[data-form="arcane"] button[type="submit"]')!.disabled).toBe(true);
+  expect(browser.document.querySelector('.nr-resource-panel')!.textContent).toContain('Agotado');
+  expect(network).not.toHaveBeenCalled();
+});
+
+function checkReviewValues(scope:string,id:string,values:string[]|null) {
+  const toggle=browser.document.querySelector<HTMLButtonElement>(`[data-next-list="${scope}"][data-filter-command="toggle"]`)!;
+  if(toggle.getAttribute('aria-expanded')==='false')toggle.click();
+  const chip=browser.document.querySelector<HTMLButtonElement>(`.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)!;
+  if(chip.getAttribute('aria-expanded')!=='true')chip.click();
+  const all=()=>browser.document.querySelector<HTMLInputElement>(`input[data-next-list="${scope}"][data-filter-id="${id}"][data-filter-command="check-all"]`)!;
+  if(!all().checked||all().indeterminate)all().click();
+  if(values===null)return;
+  all().click();
+  for(const value of values)browser.document.querySelector<HTMLInputElement>(`input[data-next-list="${scope}"][data-filter-id="${id}"][data-filter-command="check"][value="${value}"]`)!.click();
+}
+function selectReviewFacet(scope:string,id:string,value:string){checkReviewValues(scope,id,value==='all'?null:[value]);}
+function reviewFilterCommand(scope:string,command:string,id='') {
+  if(id&&['up','down','direction'].includes(command)){const chip=browser.document.querySelector<HTMLButtonElement>(`.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)!;if(chip.getAttribute('aria-expanded')!=='true')chip.click();}
+  const button=browser.document.querySelector<HTMLButtonElement>(`button[data-next-list="${scope}"][data-filter-command="${command}"][data-filter-id="${id}"]`)!;
+  expect(button.disabled).toBe(false);button.click();
+}
+
+it('previews multiple checked options and Todos with partial selection, empty results and retained menu scroll offline',()=>{
+  click('route:spells');checkReviewValues('spells','level',['0','3']);
+  const all=()=>browser.document.querySelector<HTMLInputElement>('input[data-next-list="spells"][data-filter-id="level"][data-filter-command="check-all"]')!;
+  const names=()=>[...browser.document.querySelectorAll('.nc-card .na-name strong')].map(node=>node.textContent).sort();
+  expect(names()).toEqual(['Bola de fuego','Descarga de fuego','Luz']);expect(all().checked).toBe(false);expect(all().indeterminate).toBe(true);
+  const editor=browser.document.querySelector<HTMLElement>('#filters-spells .nf-editor:not([hidden])')!;editor.scrollTop=60;
+  browser.document.querySelector<HTMLInputElement>('input[data-next-list="spells"][data-filter-id="level"][value="1"]')!.click();
+  expect(names()).toHaveLength(5);expect(all().checked).toBe(true);expect(all().indeterminate).toBe(false);
+  expect(browser.document.querySelector<HTMLElement>('#filters-spells .nf-editor:not([hidden])')!.scrollTop).toBe(60);
+  all().click();expect(names()).toEqual([]);all().click();expect(names()).toHaveLength(5);
+  expect(browser.document.querySelector('select[data-next-list]')).toBeNull();
+  click('route:inventory');checkReviewValues('equipment','kind',['weapon','magic']);
+  expect(browser.document.querySelectorAll('.ne-card')).toHaveLength(2);
+  expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
 function click(action: string) {
   const button = [...browser.document.querySelectorAll<HTMLButtonElement>("button[data-action]")]
     .find(b => b.getAttribute("data-action") === action)!;
@@ -102,7 +265,23 @@ describe("standalone redesign prototype", () => {
     click('open-hp');browser.document.querySelector<HTMLInputElement>('input[name="amount"]')!.value='999';
     browser.document.querySelector<HTMLButtonElement>('[data-hp-operation="damage"]')!.click();
     expect(browser.document.querySelector<HTMLButtonElement>('[data-action="roll:history"]')!.disabled).toBe(true);
-    click('death:success');click('death:success');click('death:success');
+    expect(browser.document.querySelector('.ic-death p')).toBeNull();
+    expect(browser.document.querySelectorAll('.ic-death-mark')).toHaveLength(6);
+    expect(browser.document.querySelector('.ic-death-rail')!.firstElementChild!.classList.contains('failures')).toBe(true);
+    expect(browser.document.querySelector('.ic-death-rail')!.lastElementChild!.classList.contains('successes')).toBe(true);
+    const failure=browser.document.querySelector<HTMLButtonElement>('[data-action="death:failure"]')!;
+    expect(failure.getAttribute('aria-label')).toBe('Registrar fallo');
+    failure.focus();
+    expect(browser.document.getElementById('ic-local-tooltip')!.textContent).toContain('hacia la muerte');
+    click('death:failure');
+    expect(browser.document.querySelector('.ic-death-path.failures .achieved')!.getAttribute('data-step')).toBe('1');
+    expectLocalDrawings();
+    click('death:reset');
+    expect(browser.document.querySelector('.ic-death .achieved')).toBeNull();
+    click('death:success');click('death:success');
+    expect(browser.document.querySelectorAll('.ic-death-path.successes .achieved')).toHaveLength(2);
+    expect(browser.document.querySelector('.ic-death-meter')!.getAttribute('aria-label')).toBe('2 éxitos y 0 fallos');
+    click('death:success');
     expect(browser.document.querySelector('.ic-vital-value')!.textContent).toBe('1 / 62');
     expect(browser.document.querySelector('[data-action="death:success"]')).toBeNull();
   });
@@ -288,6 +467,165 @@ describe("standalone redesign prototype", () => {
     expectLocalDrawings();
   });
 
+  it('previews action categories, numeric tooltips and resource costs without giving non-attacks attack or damage controls', () => {
+    click('route:actions');
+    expect(browser.document.querySelector('.na-heading')!.textContent).toContain('Ejemplo');
+    expect(browser.document.querySelectorAll('.na-card')).toHaveLength(5);
+    expect(browser.document.querySelector('.na-damage-type[data-damage-tone="bludgeoning"]')!.textContent).toBe('Contundente');
+    expect(browser.document.querySelector('.na-damage-type[data-damage-tone="piercing"]')!.textContent).toBe('Perforante');
+    expectLocalDrawings();
+    selectReviewFacet('actions','category','attack');
+    expect(browser.document.querySelectorAll('.na-card')).toHaveLength(2);
+    expect(browser.document.querySelector('.na-action-card > .na-card-meta .na-demo-controls')).toBeTruthy();
+    const attack=browser.document.querySelector<HTMLElement>('.na-fact.na-attack')!;
+    attack.focus();
+    expect(browser.document.getElementById('ic-local-tooltip')!.textContent).toBe('Ataque de ejemplo: 1d20+7');
+    expect(browser.document.querySelector('[data-action="demo-action-attack:attack"]')!.getAttribute('aria-label')).toBe('Tirar ataque de Ataque de bastón');
+    selectReviewFacet('actions','category','reaction');
+    expect(browser.document.querySelectorAll('.na-card')).toHaveLength(1);
+    expect(browser.document.querySelector('.na-card')!.textContent).toContain('Reacción defensiva');
+    expect(browser.document.querySelector('[data-action^="roll-action:"], [data-action^="roll-damage:"]')).toBeNull();
+    selectReviewFacet('actions','category','bonus-action');
+    expect(browser.document.querySelector('.na-card')!.textContent).toContain('Paso fugaz');
+    selectReviewFacet('actions','category','other');
+    const charge=()=>browser.document.querySelector<HTMLElement>('.na-fact')!.textContent;
+    expect(charge()).toBe('2/3');
+    click('route:inventory');click('use-item:ring');click('demo-item-result:ring');click('demo-item-cancel:ring');click('route:actions');expect(charge()).toBe('1/3');
+    click('undo'); expect(charge()).toBe('2/3');
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('previews compact spells, preparation, ritual casting and spell slots with offline icons and local filters', () => {
+    click('route:spells');
+    expect(browser.document.querySelectorAll('.nc-card')).toHaveLength(5);
+    expectLocalDrawings();
+    const remaining=()=>browser.document.querySelector('[aria-label="Espacios de nivel 1"]')!.getAttribute('aria-valuenow');
+    expect(remaining()).toBe('3');
+    selectReviewFacet('spells','level','3');
+    expect(browser.document.querySelectorAll('.nc-card')).toHaveLength(1);
+    expect(browser.document.querySelector('.nc-card')!.getAttribute('data-spell-school')).toBe('evocation');
+    expect(browser.document.querySelector('.nc-card .na-name small')!.textContent).toBe('N3');
+    const school=browser.document.querySelector<HTMLButtonElement>('.nc-school')!;
+    expect(school.getAttribute('aria-label')).toBe('Escuela: Evocación');
+    school.focus();
+    expect(browser.document.getElementById('ic-local-tooltip')!.textContent).toBe('Escuela: Evocación');
+    school.dispatchEvent(new browser.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    expect(browser.document.querySelector<HTMLElement>('#ic-local-tooltip')!.hidden).toBe(true);
+    expect(browser.document.querySelector('.na-fact.na-attack')!.textContent).toBe('DES 15');
+    expect(browser.document.querySelector('.na-fact.na-attack use')!.getAttribute('href')).toBe('#ts-icon-shield-check');
+    expect(browser.document.querySelector('.na-fact.na-attack')!.getAttribute('data-tooltip')).toContain('Salvación de Destreza');
+    expect(browser.document.querySelector('.na-fact.na-damage')!.textContent).toBe('8d6');
+    expect(browser.document.querySelector('.na-damage-type[data-damage-tone="fire"]')!.textContent).toBe('Fuego');
+    expect(browser.document.querySelector('[data-action="cast-spell:fireball"]')).toBeNull();
+    click('spell-damage:fireball');
+    expect(browser.document.querySelector('form[data-form="cast"]')).toBeNull();
+    expect(browser.document.querySelector('[data-action="spell-result:fireball"]')).toBeTruthy();
+    click('spell-result:fireball');
+    expect(browser.document.querySelector('[data-action="spell-result:fireball"]')).toBeNull();
+    selectReviewFacet('spells','level','all');selectReviewFacet('spells','preparation','unprepared');
+    expect(browser.document.querySelectorAll('.nc-card')).toHaveLength(1);
+    const ritual=browser.document.querySelector<HTMLElement>('.nc-tag.ritual')!;ritual.focus();
+    expect(browser.document.getElementById('ic-local-tooltip')!.textContent).toBe('Admite ritual');
+    expect(browser.document.querySelector('.nc-card [data-action^="prepare:"]')).toBeNull();
+    click('open-preparation');browser.document.querySelector<HTMLInputElement>('[name="prepared-detect"]')!.checked=true;
+    browser.document.querySelector('form[data-form="preparation"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+    expect(browser.document.querySelector('.nc-card')).toBeNull();
+    click('spell-reset');
+    click('cast-spell:shield');
+    expect(browser.document.querySelector('form[data-form="cast"]')).toBeNull();
+    expect(remaining()).toBe('2');
+    browser.document.querySelector<HTMLSelectElement>('[data-demo-spell-slot="detect"]')!.value='ritual';
+    click('cast-spell:detect');
+    expect(remaining()).toBe('2');
+    const input=browser.document.querySelector<HTMLInputElement>('[data-search]')!;
+    input.value='inexistente';input.dispatchEvent(new browser.Event('input',{bubbles:true}));
+    expect(browser.document.querySelector('.nc-card')).toBeNull();
+    click('spell-reset');expect(browser.document.querySelectorAll('.nc-card')).toHaveLength(5);
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('previews folded filters and sortable priorities offline with an independent panel for each list', () => {
+    click('route:spells');
+    const names=()=>[...browser.document.querySelectorAll('.nc-card .na-name strong')].map(node=>node.textContent);
+    expect(browser.document.querySelector<HTMLElement>('#filters-spells')!.hidden).toBe(true);
+    reviewFilterCommand('spells','toggle');
+    const source=browser.document.querySelector<HTMLElement>('.nf-chip[data-next-list="spells"][data-filter-id="level"]')!;
+    const target=browser.document.querySelector<HTMLElement>('.nf-chip[data-next-list="spells"][data-filter-id="castingTime"]')!;
+    vi.spyOn(target,'getBoundingClientRect').mockReturnValue(new browser.DOMRect(0,0,100,26));
+    for(const [type,element] of [['dragstart',source],['dragover',target],['drop',target]] as const){const event=new browser.Event(type,{bubbles:true,cancelable:true});Object.assign(event,{clientX:95,clientY:5});element.dispatchEvent(event);}
+    expect(names()).toEqual(['Luz','Descarga de fuego','Detectar magia','Bola de fuego','Escudo']);
+    reviewFilterCommand('spells','up','damage');reviewFilterCommand('spells','up','damage');
+    reviewFilterCommand('spells','direction','damage');
+    expect(names()).toEqual(['Descarga de fuego','Bola de fuego','Luz','Detectar magia','Escudo']);
+    selectReviewFacet('spells','damage','true');selectReviewFacet('spells','concentration','false');
+    expect(names()).toEqual(['Descarga de fuego','Bola de fuego']);
+    expect(browser.document.querySelector('.nc-card .na-damage svg')!.getAttribute('data-icon')).toBe('swords');
+    reviewFilterCommand('spells','edit','damage');
+    const value=browser.document.querySelector<HTMLElement>('input[data-next-list="spells"][data-filter-id="damage"][data-filter-command="check-all"]')!;
+    value.focus();value.dispatchEvent(new browser.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    expect(browser.document.querySelector<HTMLElement>('#filters-spells')!.hidden).toBe(false);
+    expect(browser.document.activeElement?.getAttribute('data-filter-id')).toBe('damage');
+    browser.document.activeElement!.dispatchEvent(new browser.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    expect(browser.document.querySelector<HTMLElement>('#filters-spells')!.hidden).toBe(true);
+    expect(browser.document.activeElement?.getAttribute('data-filter-command')).toBe('toggle');
+    click('route:inventory');expect(browser.document.querySelector<HTMLElement>('#filters-equipment')!.hidden).toBe(true);
+    reviewFilterCommand('equipment','toggle');reviewFilterCommand('equipment','down','kind');
+    click('route:actions');expect(browser.document.querySelector<HTMLElement>('#filters-actions')!.hidden).toBe(true);
+    click('route:spells');expect(names()).toEqual(['Descarga de fuego','Bola de fuego']);
+    expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+  });
+
+  it('shows equip and attunement controls inside the synthetic inventory editor',()=>{
+    click('route:inventory');click('manage-item:ring');
+    const editor=()=>browser.document.querySelector('.ic-dialog .ie-equipment')!;
+    const use=(action:string)=>editor().querySelector<HTMLButtonElement>(`[data-action="${action}:ring"]`)!.click();
+    expect(editor().textContent).toContain('1/3');use('attune');expect(editor().textContent).toContain('0/3');
+    use('equip');expect(editor().querySelector<HTMLButtonElement>('[data-action="attune:ring"]')!.disabled).toBe(true);
+    use('equip');use('attune');expect(editor().textContent).toContain('Sintonizado');expect(editor().textContent).toContain('1/3');
+    expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+  });
+
+  it('hides potion recipients behind Dar a and waits for a synthetic result before healing another character',async()=>{
+    await browser.happyDOM.abort();browser=openPrototype('char().hp=40;data.characters.mira.hp=5;');
+    click('route:inventory');let give=browser.document.querySelector<HTMLDetailsElement>('.ne-give')!;
+    expect(give.open).toBe(false);expect(give.querySelector('summary')!.textContent).toContain('Dar a');
+    give.open=true;const target=give.querySelector<HTMLSelectElement>('select')!;target.value='mira';target.dispatchEvent(new browser.Event('change',{bubbles:true}));
+    click('give-item:potion');expect(browser.document.querySelector('[data-action="demo-item-result:potion"]')).toBeTruthy();
+    click('demo-item-result:potion');expect(browser.document.querySelector('[data-equipment-kind="consumable"] .ne-quantity')!.textContent).toBe('×1');
+    click('route:summary');expect(browser.document.querySelector('.ic-vital-pg')!.textContent).toContain('40');
+    change('[name="character"]','mira');expect(browser.document.querySelector('.ic-vital-pg')!.textContent).toContain('10');
+    expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+  });
+
+  it('previews compact equipment, public filters, equip/attune states, charge use and transfers with offline help', () => {
+    click('route:inventory');
+    expect(browser.document.querySelectorAll('.ne-card')).toHaveLength(4);
+    expectLocalDrawings();
+    const unknown=browser.document.querySelector('[data-equipment-kind="unknown"]')!;
+    expect(unknown.textContent).toContain('A****** *** *******');
+    expect(unknown.innerHTML).not.toMatch(/Amuleto del susurro|Identidad y capacidades|ne-charges|use-item:unknown/);
+    expect(browser.document.querySelector('input[data-next-list="equipment"][data-filter-id="kind"][value="magic"]')!.closest('label')!.textContent).toBe('Mágico (1)');
+    selectReviewFacet('equipment','kind','magic');
+    expect(browser.document.querySelectorAll('.ne-card')).toHaveLength(1);
+    expect(browser.document.querySelector('.ne-tag.attuned')).toBeTruthy();
+    click('attune:ring');expect(browser.document.querySelector('.ne-tag.pending')).toBeTruthy();
+    click('undo');expect(browser.document.querySelector('.ne-tag.attuned')).toBeTruthy();
+    click('equip:ring');expect(browser.document.querySelector('.ne-tag.equipped')).toBeNull();
+    click('undo');expect(browser.document.querySelector('.ne-tag.equipped')).toBeTruthy();
+    click('use-item:ring');expect(browser.document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('2');click('demo-item-result:ring');click('demo-item-damage:ring');click('demo-item-result:ring');expect(browser.document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
+    click('undo');expect(browser.document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('2');
+    const transfer=browser.document.querySelector<HTMLElement>('[data-action="open-transfer:ring"]')!;transfer.focus();
+    expect(browser.document.getElementById('ic-local-tooltip')!.textContent).toBe('Transferir Anillo de los ecos');
+    click('open-transfer:ring');expect(browser.document.querySelector('[data-form="transfer"]')).toBeTruthy();
+    click('close');
+    selectReviewFacet('equipment','kind','armor');expect(browser.document.querySelector('.ne-card')).toBeNull();
+    click('inventory-reset');expect(browser.document.querySelectorAll('.ne-card')).toHaveLength(4);
+    const input=browser.document.querySelector<HTMLInputElement>('[data-search]')!;input.value='Amuleto del susurro';input.dispatchEvent(new browser.Event('input',{bubbles:true}));
+    expect(browser.document.querySelector('.ne-card')).toBeNull();
+    click('inventory-reset');click('open-currency');expect(browser.document.querySelector('[data-form="currency"]')).toBeTruthy();
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it("rolls once immediately from an icon button, without opening a secondary panel", () => {
     const random = vi.spyOn(browser.Math, "random").mockReturnValue(0.5);
     expect([...browser.document.querySelectorAll('.ic-skill')].map(button => button.getAttribute('data-action'))).toEqual([
@@ -445,8 +783,7 @@ describe("standalone redesign prototype", () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     change('[name="character"]','delerion');
     expect(selected()).toHaveLength(2);
-    click('route:spells'); click('open-cast:detect');
-    browser.document.querySelector('form[data-form="cast"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));
+    click('route:spells'); click('cast-spell:detect');
     click('route:summary');
     expect(active().querySelector('[data-condition-active="Concentración"]')).toBeTruthy();
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
@@ -482,4 +819,11 @@ describe("standalone redesign prototype", () => {
     active.click();
     expect(browser.document.querySelector('[data-condition-active="Guía"]')).toBeTruthy();
   });
+});
+
+it('previews the dedicated inventory editor with censored names and character-local personal items',()=>{
+ click('route:inventory');click('open-equipment-editor');expect(browser.document.querySelector('.ie-editor [name="itemName"]')).toBeNull();
+ click('editor-select-item:unknown');expect(browser.document.querySelector('.ie-editor')!.innerHTML).not.toContain('Amuleto del susurro');
+ click('editor-new-item');const form=browser.document.querySelector<HTMLFormElement>('[data-form="equipment-profile"]')!;form.querySelector<HTMLInputElement>('[name="itemName"]')!.value='Recuerdo propio';form.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));click('close');expect(browser.document.querySelector('.ne-equipment')!.textContent).toContain('Recuerdo propio');
+ click('route:summary');change('[name="character"]','mira');click('route:inventory');expect(browser.document.querySelector('.ne-equipment')!.textContent).not.toContain('Recuerdo propio');expect(network).not.toHaveBeenCalled();
 });

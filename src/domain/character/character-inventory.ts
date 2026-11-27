@@ -22,6 +22,8 @@ import { independentEquipmentUses } from "../equipment/equipment-independent-use
 import { equipmentFoodCapability } from "../equipment/equipment-food";
 import {
   CharacterInventoryItemV2Schema,
+  InventoryPersonalSettingsSchema,
+  type InventoryPersonalSettings,
   type CharacterInventoryItemV2,
 } from "./character-inventory-model";
 
@@ -194,6 +196,16 @@ export function removeInventoryItem(
     updatedAt,
     character.actions.filter((action) => action.inventoryItemId !== itemId),
   );
+}
+
+/** Inventory instance settings never rewrite catalog rules, effects or resource counters. */
+export function setInventoryPersonalSettings(input: CharacterV2, itemId: string, settings: InventoryPersonalSettings, options: InventoryMutationOptions): CharacterV2 {
+  const {character,updatedAt}=prepare(input,options);
+  const item=character.inventory.find(item=>item.id===itemId);
+  if(!item)throw new InventoryItemNotFoundError(itemId);
+  const parsed=InventoryPersonalSettingsSchema.parse(settings);
+  if(parsed.quantity!==item.quantity&&(item.equipped||item.attuned||item.charges||item.features.some(feature=>feature.uses)||item.rules?.storage))throw new InventoryUseError('Separá las copias con estados o recursos individuales; su cantidad no se modifica como una pila.');
+  return finish(character,character.inventory.map(entry=>entry.id===itemId?{...entry,...parsed}:entry),updatedAt);
 }
 
 export function setInventoryItemEquipped(

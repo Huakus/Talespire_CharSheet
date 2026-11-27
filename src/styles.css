@@ -1,5 +1,6 @@
 @import "./ui/design-system/tokens.css";
 @import "./ui/design-system/primitives.css";
+@import "./ui/design-system/damage-types.css";
 
 :root {
   color: var(--ui-text);
@@ -440,6 +441,8 @@ textarea { min-height: 76px; padding: 9px; color: var(--ui-text); background: va
 .note-play-card .card-description, .trait-play-card .card-description { display: block; max-height: none; overflow: visible; }
 .action-readouts, .spell-facts, .item-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--ui-text-muted); font-size: .75rem; }
 .action-readouts strong { color: var(--ui-accent-hover); }
+.save-difficulty { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+.save-difficulty svg { width:14px; height:14px; flex:none; }
 .spell-facts span, .item-facts span { padding-right: 10px; border-right: 1px solid var(--ui-border-subtle); }
 .spell-play-card.prepared, .inventory-play-card.equipped { border-color: var(--ui-accent-border); box-shadow: inset 3px 0 var(--ui-accent); }
 .compact-select { min-width: 105px; }
@@ -1094,20 +1097,6 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 [data-school-tone="necromancy"] { --semantic-tone: var(--ui-school-necromancy); }
 [data-school-tone="transmutation"] { --semantic-tone: var(--ui-school-transmutation); }
 [data-school-tone="neutral"] { --semantic-tone: var(--ui-item-other); }
-[data-damage-tone="acid"] { --semantic-tone: var(--ui-damage-acid); }
-[data-damage-tone="bludgeoning"] { --semantic-tone: var(--ui-damage-bludgeoning); }
-[data-damage-tone="cold"] { --semantic-tone: var(--ui-damage-cold); }
-[data-damage-tone="fire"] { --semantic-tone: var(--ui-damage-fire); }
-[data-damage-tone="force"] { --semantic-tone: var(--ui-damage-force); }
-[data-damage-tone="lightning"] { --semantic-tone: var(--ui-damage-lightning); }
-[data-damage-tone="necrotic"] { --semantic-tone: var(--ui-damage-necrotic); }
-[data-damage-tone="piercing"] { --semantic-tone: var(--ui-damage-piercing); }
-[data-damage-tone="poison"] { --semantic-tone: var(--ui-damage-poison); }
-[data-damage-tone="psychic"] { --semantic-tone: var(--ui-damage-psychic); }
-[data-damage-tone="radiant"] { --semantic-tone: var(--ui-damage-radiant); }
-[data-damage-tone="slashing"] { --semantic-tone: var(--ui-damage-slashing); }
-[data-damage-tone="thunder"] { --semantic-tone: var(--ui-damage-thunder); }
-[data-damage-tone="neutral"] { --semantic-tone: var(--ui-item-other); }
 .spell-name-line h3 { margin-right: 3px; }
 .spell-inline-facts { color: var(--ui-text-muted); font-size: .62rem; white-space: nowrap; }
 .preparation-toggle, .cantrip-label { margin-top: 3px; padding: 2px 5px; color: var(--ui-text-muted); background: transparent; border: 1px solid var(--ui-border); border-radius: 999px; font-size: .64rem; }

@@ -1,6 +1,6 @@
 # Continuidad del rediseño de interfaz
 
-Actualizado: 2026-11-09.
+Actualizado: 2026-11-27.
 Leer este documento primero al continuar el rediseño. El usuario autorizó comenzar
 la implementación y pidió que las próximas interacciones conozcan el siguiente
 paso y cómo ejecutarlo. La implementación general está autorizada; respetar la
@@ -8,6 +8,1370 @@ paso y cómo ejecutarlo. La implementación general está autorizada; respetar l
 aplicar nuevos cambios de presentación.
 
 ## Estado actual
+
+### Predeterminada por rol y cambio inmediato controlado · 2026-11-27
+
+El usuario pidió Tradicional para GM y Nueva para jugadores por defecto, con
+elección disponible en cualquier momento. Esto sustituye el valor global de
+Actual; `AGENTS.md` refleja el nuevo criterio vigente.
+
+- `main.ts` resuelve el rol nativo antes de cargar la presentación y su CSS:
+  GM → `classic`, jugador → `next`. El navegador de desarrollo es jugador.
+- Las preferencias locales se separan por rol (`interface-version:gm` y
+  `interface-version:player`). Se respeta una elección explícita antigua hasta
+  elegir otra para ese rol. «Predeterminada» restablece el valor del rol, sin
+  heredar la elección antigua. Cambiar como jugador no cambia la elección del GM.
+- El control superior Interfaz ofrece Predeterminada, Tradicional y Nueva.
+  Seleccionar prepara la elección; «Aplicar ahora» usa el guardado de la vista
+  y recarga sólo si es seguro. Bloquea interacciones durante la comprobación.
+  Un fallo de guardado, resolución pendiente o formulario manual modificado
+  conserva la vista y la selección. Hay que guardar o descartar los borradores
+  con sus controles antes de cambiar. Se comprueban también los borradores de
+  contenido GM ocultos, iniciativas pendientes y fichas abiertas por el GM;
+  se esperan escrituras y preferencias de filtros antes de navegar.
+- «Volver a Tradicional» mantiene `?ui=classic`. Tras un fallo de arranque puede
+  recuperar incluso sin almacenamiento; durante el juego usa las mismas
+  comprobaciones. Aplicar normalmente retira ese parámetro y conserva el resto
+  de la URL. El selector se habilita al terminar el arranque de la vista.
+- El prototipo canónico muestra siempre un selector sintético con preferencias
+  por rol. Aplicar el ejemplo no recarga ni cambia la aplicación real. Conserva
+  iconos y tooltips locales; no se añadieron maquetas ni iconos.
+
+Validación: **126 pruebas en cinco archivos** de selector, arranque, build real,
+prototipo y operaciones de Nueva pasaron. Pasaron además **nueve pruebas de notas**,
+incluida la comprobación de que formularios guardados de Actual no bloquean el
+cambio. TypeScript y `npm run build:v2 -- --emptyOutDir=false` pasaron; sigue
+el aviso habitual de chunks grandes. No hubo cambios de base de datos, datos de campaña,
+`.localstorage/` ni Toolset. Las menciones previas a Actual por defecto global
+se conservan como antecedentes.
+
+Siguiente tarea concreta: recargar un GM y un jugador sin elección guardada y
+comprobar Tradicional/Nueva. Si existe una elección antigua, usar Interfaz →
+Predeterminada → Aplicar ahora para recuperar el valor del rol. Probar ambos
+sentidos de cambio, nota sin guardar, editor de contenido GM, tirada pendiente,
+ficha abierta por GM y recuperación tras fallo de módulo. La revisión visual
+y dos clientes reales siguen pendientes; retomar también notas, equipo y descansos.
+
+### Notas de jugadores compartidas por campaña · 2026-11-27
+
+El usuario pidió crear, guardar y editar notas en la base de datos por cualquier
+jugador, a nivel de campaña. Implementado sin convertir ni publicar las notas
+personales existentes ni las notas privadas del GM.
+
+- Nueva tiene una sección principal «Notas» para jugadores y GM. Funciona sin
+  personaje seleccionado y no depende de sus PG. En Actual, las notas de campaña
+  aparecen primero en Notas; siguen debajo las personales. Una campaña vacía en
+  Actual muestra también el panel si está conectada. El control GM conserva sus
+  notas privadas y añade el mismo panel compartido.
+- `CampaignPlayerNotesPanel` ofrece lista paginada, Nueva nota, título, texto y
+  Guardar nota; cualquier miembro puede editar cualquier nota de su campaña.
+  Conserva el borrador al cambiar de personaje/sección y ante errores; también
+  el foco y la selección de texto si una actualización vuelve a dibujar la
+  interfaz. Sus estilos viajan con el panel para funcionar en las vistas aisladas.
+  Si otra
+  persona guarda la misma nota, muestra su versión y mantiene el borrador local
+  hasta una recarga/descarte explícitos. Tiene Actualizar además de Realtime con
+  recarga al reconectar. No se añadieron borrado ni edición de notas privadas.
+- `SupabaseCampaignPlayerNotes` se vincula al UUID remoto de la campaña en todas
+  las rutas de arranque. Las escrituras usan revisión por nota y la creación
+  conserva su UUID para reintentos; un acuse perdido no duplica la nota ni la
+  edición ya guardada. No usa guardado de fichas, estado GM ni `.localstorage/`.
+  En modo local el panel explica que necesita conexión a la base de datos.
+- La migración `20261127031723_campaign_player_notes.sql` está aplicada en el
+  proyecto conectado. Tabla independiente con RLS, lectura/creación/edición para
+  miembros, sin acceso anónimo ni borrado del cliente. Sólo se pueden enviar
+  título/texto en las actualizaciones; un trigger `SECURITY INVOKER` registra
+  revisión, fecha y usuario. Límites: título de 120 caracteres y texto de 20.000.
+  Las notas se almacenan como texto y se escapan al mostrarlas.
+- El prototipo canónico tiene Notas en la navegación, notas sintéticas compartidas
+  entre personajes y estados de edición/conflicto/recarga. Conserva los SVG
+  embebidos y funcionamiento offline; no incorpora acceso a Supabase.
+
+Validación: **186 pruebas en ocho archivos** pasaron, incluidas las nuevas del
+cliente, panel, Actual con/sin personaje, Nueva jugador/GM sin personaje,
+prototipo, arranque y build de interfaces. Tras el ajuste de foco también pasaron
+**72 pruebas en tres archivos** de notas, Nueva y prototipo; se solapan con las
+anteriores y no deben sumarse. TypeScript y
+`npm run build:v2 -- --emptyOutDir=false` pasaron; continúa el aviso habitual de
+chunks grandes. El servidor de debug responde HTTP 200 con el panel nuevo.
+`supabase/tests/campaign_player_notes.sql` pasó en la base real: edición por dos
+jugadores, rechazo de revisión antigua y de metadatos manipulados, aislamiento
+entre campañas, permisos y Realtime. La transacción se revirtió; una lectura
+posterior confirmó cero campañas/notas de prueba persistidas. Reutiliza cuatro
+identidades registradas y no crea cuentas. Advisors sin hallazgos nuevos para
+notas; los avisos previos del proyecto siguen sin cambios. No se modificaron
+datos de campaña del usuario, `.localstorage/` ni Toolset. Actual sigue por
+defecto y la elección de interfaz sigue siendo local.
+
+Siguiente tarea concreta: recargar Nueva → Notas y probar dos jugadores reales:
+crear, editar la nota ajena, cambio concurrente con borrador abierto, desconectar
+y reintentar, reconectar y recibir cambios. Revisar 320/440/640 px, ambos temas,
+teclado/táctil, y el acceso de Actual y control GM. La verificación de navegador
+y clientes nativos sigue pendiente; no se afirma inspección visual. Retomar luego
+la revisión de inventario y descansos detallada en las entradas siguientes.
+
+### Sintonización accesible en inventario y pociones compactas · 2026-11-26
+
+El usuario no encontraba cómo sintonizar desde el inventario y pidió ocultar el
+selector de receptor detrás de una acción cuyo nombre no sugiera organización.
+
+- El editor propio incorpora «Equipo y sintonización» antes de los datos del
+  objeto: Equipar/Guardar y Sintonizar/Desintonizar, estado actual y contador de
+  sintonizaciones sobre tres. Explica que hay que equipar primero y cuándo se
+  alcanzó el límite. Guarda primero los cambios personales pendientes y usa
+  `NextEquipmentRuntime`, que delega en los comandos compartidos existentes.
+  Conserva restricciones de clase/equipo, conflictos y bloqueo por uso pendiente;
+  no muestra controles para objetos sin identificar. Las tarjetas de Equipo
+  conservan su acceso directo a sintonización.
+- Los consumibles de curación muestran «Beber» y un desplegable «Dar a…», cerrado
+  inicialmente. Dentro aparecen «Personaje al alcance» y «Dar». El receptor sólo
+  se necesita al dar la poción. «Beber» fija explícitamente al portador, incluso
+  si quedó otra persona elegida en el desplegable. Un receptor vacío se rechaza
+  antes de tirar o consumir la dosis. Se conservan las resoluciones por resultados
+  reales y el comando atómico de consumo y curación del receptor.
+- El prototipo canónico refleja controles de equipo dentro del editor y pociones
+  con selección plegada y resultados sintéticos. Sus estilos se sincronizan con
+  `scripts/update-ui-prototype-equipment.mjs`, manteniendo SVG locales y modo
+  offline. No se agregaron iconos ni nuevas maquetas.
+
+Validación de esta iteración: pasaron **150 pruebas en seis archivos** de Nueva,
+prototipo, inventario, curación y resolución de equipo. Incluyen las 101 pruebas
+iniciales de Nueva y prototipo; no sumar los totales. TypeScript y
+`npm run build:v2 -- --emptyOutDir=false` pasaron; continúa el aviso habitual de
+chunks grandes. El servidor de debug devuelve HTTP 200 para ambos paneles
+actualizados. No se modificaron `.localstorage/` ni Toolset;
+Actual sigue por defecto y la elección de interfaz sigue siendo local.
+
+Siguiente tarea concreta: recargar Nueva y probar Equipo → Gestionar →
+Equipar/Sintonizar, quitar sintonización y el límite de tres objetos. Revisar
+«Beber» y «Dar a…» a 320/440/640 px, ambos temas y teclado/táctil. Con dos clientes
+reales, confirmar tirada de curación, consumo único y rechazo si cambia el
+receptor. Sigue pendiente la revisión visual/nativa de descansos de la entrada
+siguiente; los límites de acceso al navegador registrados allí no se resolvieron
+en esta iteración.
+
+### Descansos con preparación y Dados de Golpe integrados · 2026-11-26
+
+El usuario aprobó integrar la curación con Dados de Golpe dentro del descanso
+corto y revisar los efectos antes de completar ambos descansos. Nueva usa un
+panel propio (`NextRestPanel`); elegir corto/largo ya no modifica la ficha.
+
+- Corto: muestra una hora, recursos recuperables y curación opcional. Cada dado
+  se tira por separado; espera el resultado correlacionado y suma Constitución,
+  con mínimo cero por dado y el mínimo de Duradero cuando corresponde. Permite
+  decidir después de cada resultado si gastar otro. La vista previa muestra los
+  PG y dados resultantes; no permite seguir tirando al alcanzar los PG máximos.
+- «Completar descanso corto» envía los resultados al comando compartido
+  `short-rest.hitDiceRolls`. El dominio valida cantidad/resultados y guarda
+  curación, gasto de dados y recuperación en una única revisión. Sin dados
+  también se puede completar. Forma Salvaje conserva su restricción sobre los
+  dados de la ficha base. Actual conserva sus controles y comandos anteriores.
+- Largo: muestra ocho horas, recuperación de PG, mitad de dados máximos (mínimo
+  uno), espacios, recursos y demás contadores que cambian. No ofrece tiradas.
+  «Completar descanso largo» aplica el comando existente. El tiempo transcurrido,
+  requisitos narrativos y límite de un descanso largo por 24 horas siguen siendo
+  confirmación de la mesa, sin temporizador ni nueva automatización de calendario.
+- Retirar dados permite reintentar; resultados repetidos, ajenos o tardíos se
+  ignoran. Un fallo de guardado conserva las tiradas. Cambios en la ficha bloquean
+  la aplicación hasta descartar la preparación; una escritura confirmada cuyo
+  acuse se pierde no se vuelve a aplicar. El cierre espera operaciones y exige
+  completar o descartar las tiradas preparadas. No hay persistencia de la
+  preparación ante recarga forzada.
+- El prototipo canónico refleja elección, previa, tirada/resultado sintético y
+  confirmación sin operaciones reales. Mantiene los SVG embebidos y modo offline;
+  `scripts/update-ui-prototype-recovery.mjs` sincroniza los estilos del panel.
+
+Validación: **226 pruebas en 12 archivos** de descansos, Nueva, prototipo y
+regresiones de clases pasaron. Tras los últimos ajustes también pasaron las
+**39 pruebas en dos archivos** del panel y del prototipo (incluidas en las
+anteriores; no sumar los totales). TypeScript y
+`npm run build:v2 -- --emptyOutDir=false` pasaron. Continúa el aviso habitual
+de chunks grandes. El servidor de debug responde HTTP 200 con el panel nuevo.
+El acceso de navegador informó «The browser access host is unavailable»; el
+intento de interacción nativa informó «coordinate input geometry is unavailable»
+y la captura no correspondió al navegador. No se certifica revisión visual ni
+tiradas reales en TaleSpire. No se modificaron `.localstorage/` ni Toolset.
+Actual sigue por defecto y la elección de interfaz sigue siendo local.
+
+Siguiente tarea concreta: recargar Nueva y revisar Descansar a 320/440/640 px,
+ambos temas y teclado/táctil. En TaleSpire probar corto sin dados, varios dados
+con resultados reales, retirada/reintento, límites de PG/dados, largo con mitad
+de dados, cierre pendiente y cambio concurrente de ficha desde otro cliente.
+Verificar también Forma Salvaje y mínimos de Duradero. Continuar después con
+la revisión de equipo y editores detallada en la entrada del 2026-11-23.
+
+### Objetos operativos, editor propio y nombre censurado · 2026-11-23
+
+El usuario aceptó los lineamientos propuestos para objetos y pidió aplicarlos,
+añadiendo que los nombres sin identificar sólo dejen visible el 10 % de sus
+letras. Nueva incorpora controles directos de equipo y un editor de inventario
+propio; no monta el formulario de objetos de Actual.
+
+- La tarjeta distingue cantidad, reserva de cargas, usos de cada capacidad,
+  equipado, sintonizado y activo. Equipar/guardar y sintonizar usan los comandos
+  compartidos, con sus restricciones y proyecciones existentes. Los consumibles
+  muestran sus operaciones pertinentes. Monedas y comerciantes siguen separados.
+- Las capacidades ordinarias se resuelven mediante `NextEquipmentRuntime`.
+  Espera resultados reales correlacionados, permite reintentar tras retirar
+  dados y no repite las tiradas al reintentar una escritura fallida. Ataque y
+  daño conservan su secuencia y la cruz registra el coste al finalizar sin daño.
+  Retirar los dados de daño después de un ataque no habilita un descarte gratuito.
+- Curar consume la dosis y actualiza al receptor en la misma operación después
+  de recibir la curación. Los consumibles con objetivo conservan sus comandos
+  atómicos. Si el objeto o receptor cambió durante las tiradas, no aplica un
+  coste o efecto a ese nuevo estado; conserva los resultados y ofrece descartar
+  explícitamente la resolución sin aplicar. El cierre controlado exige terminar
+  los usos pendientes; la recuperación de intentos tras recarga forzada no existe.
+- Armas y conjuros concedidos por objetos reutilizan los controles y ejecuciones
+  de Acciones/Conjuros. Las capacidades marcadas para Acciones usan el mismo
+  controlador de objetos y participan de sus filtros; cambiar de sección no
+  inicia otro uso. Se bloquean gestión y cambios incompatibles mientras hay una
+  resolución pendiente. Los eventos cruzan también la carga diferida de Nueva.
+- Los controles específicos contemplan última carga y posible consecuencia,
+  recuperación por evento, alimento, paquetes, estudio, vuelo, núcleo, canalización,
+  efectos persistentes y conjuros almacenados. Reutilizan las reglas existentes;
+  el almacenamiento conserva las estadísticas originales y no cobra otro espacio.
+  Las capacidades pasivas quedan como consulta; los costes que ya eran asistidos
+  se identifican como registro manual, sin fingir automatizar su descripción.
+- `NextEquipmentEditor` permite cantidad, grupo y notas personales mediante
+  `setInventoryPersonalSettings`, cuyo esquema estricto rechaza reglas ajenas.
+  Los objetos vinculados al catálogo/reglas son de consulta. «Crear objeto propio»
+  y «Modificar definición propia» son accesos explícitos y acotados. El catálogo
+  añade copias al inventario sin modificar la referencia. Hay búsqueda, listas
+  por bloques de 40, validación, conservación de borrador ante conflicto y cierre
+  que espera las escrituras. No hay navegación al editor antiguo por otro panel.
+- Las transferencias usan el comando atómico existente con revisiones de origen
+  y destino. Conservan las reservas restantes y desactivan equipo, sintonización,
+  efectos/capacidades y estados de vuelo/núcleo del destinatario. Se rechaza
+  transferir parte de una pila con recursos o efectos individuales para no
+  duplicar contadores. Las cantidades con estado individual tampoco se editan
+  como pilas simples.
+- `unidentifiedItemView` censura el nombre conservando `floor(letras / 10)`
+  letras iniciales, con asteriscos en el resto y espacios conservados. Los nombres
+  de menos de diez letras quedan totalmente censurados. La proyección es estable
+  y no sobrescribe el original; elimina también alias previos, reglas, recursos
+  y notas de la presentación oculta. Filtros, búsqueda, títulos y editor de Nueva
+  reciben datos públicos. Actual jugador usa la misma censura; el GM conserva
+  sus controles de identificación. Identificar vuelve a mostrar el nombre real.
+
+El único prototipo canónico contiene el editor propio, incorporación de una
+referencia sintética y creación de un objeto propio por personaje; su uso espera
+«Recibir resultado de ejemplo» antes de gastar. Se conservan las operaciones
+sintéticas, los tooltips locales y los **106 SVG oficiales embebidos**.
+`node scripts/update-ui-prototype-equipment.mjs` sincroniza estilos de flujo y
+editor sin crear otros HTML. No se editaron `.localstorage/` ni Toolset; Actual
+sigue por defecto y la elección de interfaz sigue siendo local.
+
+Validación: pasaron **218 pruebas en 17 archivos** de Nueva, inventario, armas,
+curación, consumibles, cargas, conjuros almacenados y prototipo. Con las últimas
+protecciones pasaron **126 pruebas en seis archivos**; otra comprobación de
+inventario, vuelo, canalización y recursos, junto al prototipo, pasó **63 pruebas
+en seis archivos**. Estas comprobaciones se solapan; no representan toda la suite
+V2. Typecheck y `npm run build:v2 -- --emptyOutDir=false` pasaron; continúa el
+aviso habitual de chunks grandes. La revisión mediante control de navegador no
+pudo continuar: el inventario de superficies devolvió «The browser access host
+is unavailable». No se afirma revisión visual ni tiradas reales en TaleSpire.
+
+Siguiente tarea concreta: recargar Nueva y probar equipo/sintonización, capacidad
+con ataque-daño/cruz, curación a otra ficha, última carga, recuperación y
+transferencia. Comprobar nombres censurados en tarjeta, filtros, editor y título,
+y que identificar restaura el nombre. Revisar el editor con una referencia,
+un objeto propio, borrador inválido y conflicto remoto; verificar almacenamiento,
+vuelo/estudio y efectos en curso. Medir 320/440/640 px, ambos temas, teclado/táctil
+y dos clientes con resultados nativos. Mantener el alcance y las reglas existentes.
+
+### Acciones por resultados y editor propio de Nueva · 2026-11-23
+
+El usuario pidió aplicar a Acciones los mismos lineamientos de juego, diseño y
+edición que a Conjuros. Las tarjetas empiezan en Ataque, Daño o Usar según la
+acción. Después de recibir el ataque aparecen Daño y una cruz para finalizar
+como fallo. Enviar dados a la bandeja no completa la acción: se espera el
+resultado correlacionado de la última tirada. Retirar los dados permite
+reintentar; eventos repetidos o atrasados no vuelven a completarla. Las acciones
+sin tiradas se completan con Usar. El modelo de acciones no define un coste
+propio: este flujo no inventa gasto de turnos, cargas ni otros recursos.
+
+La resolución comparte el motor genérico con conjuros y delega las tiradas en
+los comandos existentes. Conserva modos de tirada, inspiración, modificadores y
+efectos de armas. Crítico, 20 natural y Hoja Fásica aparecen al resolver daño
+cuando corresponden; su selección se conserva mientras se esperan resultados
+y al retirar los dados para reintentar. Los controles usan colores semánticos y
+una disposición compacta; búsqueda y filtros conservan la fila compartida.
+Una actualización de resultado recibida durante la recarga de la ficha tiene
+prioridad sobre la respuesta anterior del comando, tanto en acciones como en
+conjuros. El cierre controlado exige terminar las resoluciones pendientes.
+
+«Editar acciones» abre `NextActionEditor`, con controlador y estilos propios,
+sin iniciar BrowserApp ni montar el editor de Actual. El acceso a Acciones
+se retira también del selector de los paneles genéricos.
+
+- Ajustes personales: característica, competencia, bono extra de ataque,
+  modificador de daño y modo de tirada, con vista previa proyectada.
+- Acciones vinculadas a objetos: sus reglas son de consulta. Un comando
+  estricto sólo permite modificar los ajustes personales; no cambia nombre,
+  dados, descripción, vínculo ni equipo. Las fuentes no identificadas se ocultan.
+- Acciones propias: se pueden añadir y quitar. Sus datos se reúnen en un
+  desplegable, conservando propiedades existentes que no pertenecen al formulario.
+- Búsqueda con foco conservado y listas por bloques de 40. El formulario valida
+  enteros, nombre, categorías y expresiones de dados antes de escribir.
+- El cierre espera las escrituras y guarda el borrador válido. Ante errores o
+  cambios remotos conserva los campos y exige resolver el conflicto; no pisa
+  silenciosamente la revisión de otro cliente. Libera sus listeners al cerrar.
+
+El único prototipo canónico refleja el juego y editor con acciones sintéticas
+por personaje, sin tirar dados reales ni escribir campañas. El script
+`node scripts/update-ui-prototype-actions.mjs` mantiene sus estilos acotados e
+idempotentes. Se regeneraron los 105 SVG oficiales embebidos; sigue abriendo
+offline con tooltips locales.
+
+Validación acumulada de esta iteración: **262 pruebas en 19 archivos** sobre
+Nueva, comandos personales, motor de resolución, prototipo, filtros, armas y
+reglas de clase. Tras los últimos ajustes pasaron nuevamente **106 pruebas en
+cinco archivos**. Typecheck y `npm run build:v2 -- --emptyOutDir=false` pasaron;
+el build mantiene el aviso habitual de chunks grandes. No se ejecutó toda la
+suite V2 ni se comprobó esta entrega visualmente dentro de TaleSpire, con dados
+reales o dos clientes. La revisión visual y esas integraciones siguen pendientes.
+
+Siguiente tarea concreta: recargar Nueva y comprobar Ataque → resultado →
+Daño/cruz, daño directo y Usar; revisar crítico/20 natural/Hoja Fásica y retirar
+los dados antes de reintentar. Abrir el editor propio, guardar ajustes de una
+acción vinculada sin alterar su regla y crear/quitar una propia. Comprobar
+borradores inválidos, cambios remotos y cierre durante escritura. Revisar
+320/440/640 px, ambos temas, teclado/táctil y dos clientes. Actual sigue por
+defecto, la elección es local y no se editaron `.localstorage/` ni Toolset.
+
+### Editor propio de magia del personaje en Nueva · 2026-11-23
+
+El usuario pidió simplificar la edición de conjuros, limitarla a capacidades
+personales y conocidos, y utilizar una interfaz propia de Nueva. «Editar
+conjuros» abre ahora `NextSpellEditor`, con su controlador y CSS, dentro del
+contenedor de Nueva. Ese acceso no inicia `BrowserApp`, no monta sus formularios
+ni carga la hoja de estilos de Actual. La ruta de conjuros también se retira
+del selector de secciones de los paneles genéricos para no volver a su editor.
+
+Alcance implementado:
+
+- Lanzamiento: característica general (o automática), bonos adicionales de
+  ataque y CD y vista previa de los valores proyectados compartidos.
+- Espacios personales: máximos y gastados de N1–N9. Primero se muestran los
+  niveles con espacios; «Otros niveles» permite configurar los vacíos sin
+  ocupar toda la altura inicial. El formulario valida enteros, valores no
+  negativos y gasto no mayor al máximo. Los espacios/cargas de objetos no
+  se convierten en espacios personales.
+- Un solo «Guardar cambios» guarda parámetros y espacios con un nuevo comando
+  compartido `setSpellcastingProfile`, una única mutación/revisión y validación
+  completa antes de persistir. Se conservan conocidos, definiciones, datos
+  de clase, restauraciones, favoritos y preferencias de presentación.
+  El esquema del comando rechaza campos de definición ajenos al perfil.
+- Conocidos: lista compacta con nivel, regla de consulta desplegable y Quitar
+  para referencias ordinarias. «Añadir del catálogo» permite buscar y filtrar
+  por nivel, con las referencias oficiales y de campaña existentes. Añadir
+  copia la referencia al personaje sin modificar el catálogo; no permite
+  crear o editar nombre, daño, descripción ni otras reglas del conjuro.
+  El buscador conserva el foco y ambas listas muestran más resultados por
+  bloques de 40 para no desplegar catálogos completos al abrir.
+- Los conjuros vinculados a clase, origen u objetos se identifican como tales;
+  su gestión sigue perteneciendo al origen y conserva las restricciones
+  actuales. No se añaden rutas alternativas a progresión, preparación o libro
+  de mago. Los conjuros de objetos sin identificar permanecen ocultos.
+- No hay controles de lanzar, preparar, recursos de clase, favoritos, personajes
+  ni navegación de otras secciones dentro de este editor. Preparar conjuros y
+  los lanzamientos de juego conservan sus accesos separados.
+- El cierre espera escrituras y guarda el perfil pendiente. Con datos inválidos
+  o un conflicto queda abierto, preservando campos. Un cambio remoto del
+  personaje con borrador exige «Recargar datos y descartar borrador» antes
+  de guardar; una escritura atrasada nunca pisa silenciosamente el cambio.
+  Una carga fallida del catálogo permite seguir con reglas oficiales y
+  reintentar. Los listeners se liberan al cerrar.
+
+El prototipo canónico añade «Magia del personaje» con datos y cambios
+sintéticos, parámetros/espacios y alta/baja de conocidos. Conserva sus SVG
+embebidos y tooltips offline; no se crearon HTML alternativos.
+`node scripts/update-ui-prototype-spell-editor.mjs` mantiene su CSS acotado al
+editor e idempotente; se regeneró el sprite con el script oficial del proyecto.
+
+Validación: **210 pruebas en 15 archivos**, incluidos seis recorridos nuevos
+del editor real con repositorio simulado y seis pruebas de perfil atómico,
+además de Nueva, prototipo, bundle, reglas de conjuros y seis interfaces de
+clase. Tras los ajustes de presentación volvieron a pasar **85 pruebas en
+cuatro archivos**, después **79 en tres**, y tras serializar el refresco final
+pasaron los **seis recorridos específicos del editor**. Typecheck,
+`git diff --check`, generación idempotente del CSS y
+`npm run build:v2 -- --emptyOutDir=false` pasaron. El build activo conserva
+el aviso habitual de chunks grandes. No se repitió la suite V2 completa.
+
+Límite visual: el host de navegador no estuvo disponible. Chrome nativo pudo
+inspeccionarse, pero la acción de abrir una pestaña no tuvo geometría de entrada
+válida y el intento posterior detectó actividad del usuario en la ventana.
+Se detuvo la revisión sin navegar ni afirmar capturas del editor. Sigue pendiente
+la comprobación visual real en navegador/WebView.
+
+Siguiente tarea concreta: recargar TaleSpire, abrir «Editar conjuros» y comprobar
+el editor propio. Modificar característica, bonos y espacios, guardar y volver
+a la lista; añadir/quitar una referencia ordinaria y confirmar que su regla no
+es editable. Revisar conocidos de clase/origen y objetos no identificados,
+catálogo de campaña, borrador con actualización remota y cierre con una
+escritura pendiente. Medir 320/440/640 px, ambos temas, teclado/táctil, nombres
+largos y listas grandes. Retomar luego la comprobación de gasto tras resultados
+y las tareas previas de descanso y persistencia. Actual sigue por defecto,
+la elección es local y no se editaron `.localstorage/` ni Toolset.
+
+### Conjuros completados al recibir resultados y controles compactos · 2026-11-23
+
+El usuario cambió el momento de gasto y la secuencia de botones. Esta entrega
+sustituye el flujo de «Lanzar → Ataque → Daño» de la iteración anterior:
+
+- Con ataque y daño: la tarjeta comienza sólo con Ataque. Al recibir su resultado
+  muestra Daño y una cruz accesible para registrar el fallo sin tirar daño.
+  El gasto se registra al recibir el resultado de daño o al pulsar esa cruz.
+- Con sólo daño (incluidas salvaciones): comienza con Daño y gasta al recibir
+  el resultado. Con sólo ataque, gasta al recibir ese resultado. Sin ataque ni
+  daño: conserva Lanzar y registra el gasto directamente.
+- `SpellExecutions` distingue el envío a bandeja (`submitted`) del resultado
+  (`rolled` o evento nativo con correlación). Mientras espera no habilita la
+  parte siguiente ni descuenta espacios, cargas o usos. Ignora resultados
+  ajenos, repetidos, retirados o posteriores al cierre del controlador.
+- El plan de nivel/modo/opciones se valida con las reglas existentes sin
+  persistirlo. Queda fijo hasta terminar el conjuro y el comando compartido
+  registra el gasto y la concentración al finalizar. La confirmación sigue
+  ligada al personaje/campaña originales aunque cambie la navegación.
+  Las fichas de jugador, GM y las abiertas por el GM reciben tanto resultados
+  como retiradas de la bandeja.
+- Un fallo de tirada permite repetirla sin gasto. Retirar dados de la bandeja
+  devuelve el control a esa parte. Un fallo al guardar el gasto conserva un
+  acceso «Registrar gasto» para reintentar sin tirar otra vez. Un fallo de la
+  consulta del medidor de almacenamiento tras guardar no repite el coste.
+  Se conserva un solo conjuro pendiente por personaje; no se impide operar
+  otro personaje. Guardar/cerrar mediante la interfaz espera que se termine.
+- Los niveles usan `N1`, `N2`, etc.; el detalle completo de disponibilidad/modo
+  queda en la ayuda nativa. Si sólo hay una elección válida, se muestra una
+  etiqueta en lugar del combo. El control ya no se expande a 150 px ni tiene
+  el rótulo visible «Lanzar como»; el nombre accesible se conserva.
+- Lanzar usa el azul de magia, Ataque el dorado de sus indicadores y Daño el
+  rojo de daño; borde, superficie y texto expresan el concepto en ambos temas.
+  La cruz conserva nombre accesible, ayuda y tamaño táctil.
+- En Conjuros, Acciones y Equipo, Filtros comparte fila con la búsqueda y su
+  panel se despliega inmediatamente debajo. Se conserva la prioridad,
+  selección múltiple y persistencia de cada lista.
+- El prototipo canónico conserva datos y comandos sintéticos, SVG y tooltips
+  offline. Incluye Descarga de fuego para revisar ataque/daño/cruz y un control
+  explícito «Recibir resultado de ejemplo» para distinguir envío de resultado.
+  No se agregaron iconos ni HTML alternativos.
+
+Validación: **261 pruebas distintas en 21 archivos**. La ejecución amplia pasó
+252 en 20 archivos; tras los últimos ajustes volvieron a pasar 102 en seis
+archivos, incluidos build e integración. El arranque con avisos nativos de
+retirada y ficha administrada por el GM pasó luego nueve pruebas. Se comprobaron
+resultado nativo simulado, correlación, gasto demorado, último espacio,
+cambio de personaje, eventos repetidos, retirada/reintento, fallos de escritura,
+cruz de fallo, niveles, opciones de clase, filtros y prototipo. Typecheck,
+`git diff --check` y `npm run build:v2 -- --emptyOutDir=false` pasaron. El build
+activo conserva el aviso habitual de chunks grandes. No se repitió toda la
+suite V2 ni se hizo una revisión visual de la WebView o una tirada en TaleSpire
+real durante esta iteración.
+
+Siguiente tarea concreta: recargar TaleSpire y comprobar Ataque → resultado →
+Daño/cruz en un conjuro con espacio, Daño → resultado en uno de salvación y
+Lanzar en uno utilitario. Confirmar que poner o retirar dados de la bandeja no
+gasta, que el resultado final sí lo hace y que la cruz consume sin daño.
+Revisar selección compacta y colores a 320/440/640 px, ambos temas, teclado y
+táctil; comprobar la fila búsqueda/Filtros en las tres listas y la recepción
+remota con un conjuro pendiente. Los pendientes viven en la sesión: no se afirma
+recuperación después de una recarga forzada o cierre del proceso. Retomar luego
+las verificaciones anteriores de descanso/recursos y filtros entre sesiones.
+Actual sigue por defecto, la elección sigue local y no se editaron datos de
+`.localstorage/` ni Toolset.
+
+### Preparación general y lanzamiento directo de conjuros · 2026-11-23
+
+El usuario pidió un único acceso «Preparar conjuros» arriba de la lista y que
+«Lanzar» ejecute el lanzamiento, sin abrir un panel para volver a pulsarlo.
+Esta entrega sustituye los accesos de preparación y lanzamiento descritos en
+las iteraciones del 2026-11-19 y 2026-11-22:
+
+- Nueva muestra «Preparar conjuros» en la cabecera. El panel reúne las listas
+  de clase con sus límites y requisitos compartidos, más los conjuros ordinarios
+  que pueden prepararse individualmente. No incluye navegación de ficha,
+  catálogo ni controles de lanzamiento. Las tarjetas de juego ya no ofrecen
+  Preparar/Despreparar/Cambiar preparación.
+- «Lanzar» ejecuta una vez el mismo handler de `BrowserApp`: persiste espacios,
+  cargas, usos y concentración según las reglas existentes. No abre el diálogo
+  ni expande la descripción. Los niveles, rituales, modos gratuitos y opciones
+  de clase se eligen directamente en la tarjeta. Las dos presentaciones usan
+  `spell-cast-controls.ts` para generar las mismas opciones de lanzamiento.
+- Tras lanzar aparece Ataque si corresponde; después de resolverlo aparece
+  Daño si corresponde. Un conjuro sin ataque habilita directamente Daño cuando
+  tiene expresión, y uno sin ninguna tirada sólo registra el lanzamiento.
+  Las tiradas invocan el servicio real de dados compartido, conservando ventaja,
+  inspiración y condiciones. Cada resolución exitosa retira su botón; un fallo
+  del servicio permite reintentar sin gastar otro espacio.
+- Las resoluciones siguen disponibles después de gastar el último espacio.
+  El doble clic durante una operación no duplica el lanzamiento. Los campos
+  elegidos sobreviven a cambios de sección y actualizaciones; las opciones
+  agotadas se vuelven a validar antes de ejecutar. La elección y las resoluciones
+  se separan por personaje y se descartan al cambiar de campaña. Un lanzamiento
+  nuevo reemplaza el daño pendiente con la expresión del nuevo nivel elegido.
+- El único prototipo canónico refleja la preparación general y el lanzamiento
+  directo, manteniendo datos, gasto y resoluciones sintéticos y offline. No se
+  agregaron iconos ni HTML alternativos; conserva SVG y tooltips locales.
+
+Validación: **234 pruebas en 18 archivos** entre integración de Nueva,
+interfaces, prototipo, build, conjuros, objetos, dados y seis interfaces de clase.
+La primera ejecución pasó 141 pruebas en siete archivos y otra pasó 92 en once;
+se añadió después el recorrido de opciones del mago y volvieron a pasar las
+**41 pruebas de `next-live.test.ts`**. Se verificaron gasto real en el repositorio
+simulado, concentración, ataque/daño con el adaptador de dados, nivel superior,
+último espacio, rituales/trucos/a voluntad, cargas de objeto, fallo de comando,
+fallos de ataque/daño, doble clic y preparación ordinaria/de clase. Typecheck,
+`git diff --check` y `npm run build:v2 -- --emptyOutDir=false` pasaron. El build
+activo está actualizado, con el aviso habitual de chunks grandes. No se repitió
+la suite V2 completa; no se afirma una comprobación visual o de dados nativos
+en TaleSpire durante esta iteración.
+
+Siguiente tarea concreta: recargar el Symbiote en TaleSpire y abrir Conjuros en
+Nueva. Comprobar el acceso general de preparación, elegir un nivel/ritual y
+lanzar con un clic. Confirmar espacio/carga y concentración, luego Ataque y Daño
+en la bandeja nativa; repetir con salvación, sin daño y último espacio. Revisar
+las opciones de clase, teclado, recepción remota y ambos temas a 320/440/640 px.
+Continuar después las verificaciones de descanso/recursos y persistencia entre
+sesiones pendientes. Actual sigue por defecto, la elección de interfaz sigue
+local y no se modificaron `.localstorage/` ni Toolset.
+
+### Descanso y recursos con la jerarquía compacta de la ficha · 2026-11-22
+
+El usuario pidió mejorar Descanso y Recursos manteniendo las guías vigentes.
+Nueva usa ahora una presentación común (`next-recovery.ts` y
+`next-recovery.css`) en la ficha y en los paneles aislados:
+
+- Descanso comienza con PG y dados disponibles; corto y largo tienen controles
+  reconocibles con ícono, nombre y una explicación breve del alcance. El gasto
+  de dados de golpe queda en su propio bloque, con cantidad, curación registrada
+  y una acción única. Las reglas se consultan en un detalle secundario.
+- Sin dados disponibles, se explica el estado y los campos quedan ocultos y
+  deshabilitados. Un descanso largo vuelve a habilitar los controles cuando
+  corresponde. Se conservan los IDs y `data-resource-action` de los handlers
+  compartidos; no se añaden tiradas ni reglas de recuperación alternativas.
+- Los recursos de la ficha agrupan nombre, contador, recuperación y acción.
+  Una barra pequeña acompaña el número accesible y el estado «Agotado». Los
+  valores conservan explicaciones y el uso continúa desde el mismo comando.
+- Las operaciones de clase muestran el recurso elegido con su contador y su
+  cadencia, evitando títulos y marcos duplicados. Conservan el DOM oculto que
+  necesitan los binders. Recuperación arcana organiza los campos N1–N5 en una
+  cuadrícula compacta; avisa y deshabilita la operación si no hay espacios
+  gastados recuperables. Las opciones de Canalizar Divinidad y demás clases
+  mantienen sus controles y validaciones compartidos.
+- Los estilos usan los tokens existentes, nombres completos, números tabulares,
+  distribución flexible y controles de al menos 44 px con puntero táctil. Los
+  descansos pasan a una columna bajo 380 px. La acción principal conserva texto
+  de alto contraste y usa el acento en superficie/borde.
+
+El único prototipo canónico comparte esos estilos mediante
+`node scripts/update-ui-prototype-recovery.mjs`. Su descanso pasa a operar sólo
+sobre el personaje seleccionado, con corto/largo y gasto de dados, retirando
+el selector experimental de participantes. Descanso y Recuperación arcana
+mantienen abierto el contexto para consultar el resultado. La maqueta conserva
+datos y comandos sintéticos, SVG oficiales embebidos y tooltips locales; no se
+crean otros HTML ni se conecta su lógica al juego.
+
+Validación: **174 pruebas en 13 archivos**, incluidas Nueva, descanso/recursos
+compartidos, clases, prototipo y bundle. Después del ajuste final de Recuperación
+arcana pasaron **59 pruebas en tres archivos**. Se comprobaron gasto/curación,
+estado sin dados y recuperación posterior, recursos agotados, uso real de
+Recuperación arcana/Canalizar Divinidad, foco en campos del ejemplo y bloqueo
+de un segundo uso. Typecheck, `git diff --check` y el build con
+`npm run build:v2 -- --emptyOutDir=false` pasaron; queda el aviso habitual de
+chunks grandes. La regeneración del CSS del prototipo es idempotente. No se
+repitió toda la suite V2 para este ajuste de presentación.
+
+Límite visual: el host de navegador no estuvo disponible. El intento posterior
+de revisar Chrome mediante control nativo fue detenido por el control automático
+porque no pudo determinar la URL actual con suficiente confianza. No se hicieron
+más acciones de UI tras ese bloqueo, ni se afirma una revisión por capturas.
+Las pruebas DOM no verifican medidas o desbordamientos reales de la WebView.
+
+Siguiente tarea concreta: revisar Descanso y Recursos en Nueva y en el prototipo
+a 320/440/640 px, ambos temas, teclado y táctil. Comprobar nombres largos,
+contador/recuperación/acción, estado vacío/agotado y recepción remota con campos
+pendientes. Confirmar en TaleSpire el gasto de dados y un descanso corto/largo,
+una recuperación arcana y una opción de Canalizar Divinidad. Verificar también
+la persistencia entre sesiones de la entrega anterior. Actual sigue por defecto,
+la elección sigue local y no se editaron archivos de campaña ni Toolset.
+
+### Persistencia nativa de filtros y botones de conjuro según estado · 2026-11-22
+
+El usuario confirmó que la pérdida de filtros ocurría dentro de TaleSpire.
+La implementación anterior dependía exclusivamente de `window.localStorage`;
+la prueba de reapertura recreaba la vista conservando ese almacenamiento. No
+cubría la pérdida del almacenamiento de la WebView entre sesiones del juego.
+
+Ahora el arranque de TaleSpire carga las preferencias de listas desde
+`TS.localStorage.global` antes de crear Nueva y pasa el mismo adaptador a jugador,
+GM y fichas administradas. Se guardan prioridad de criterios, dirección,
+selecciones múltiples/vacías, búsqueda y apertura, con las mismas claves por
+cliente/campaña/rol/lista. Las preferencias de navegador existentes sirven de
+respaldo y migran al almacenamiento nativo al utilizarse. El navegador externo
+continúa usando su almacenamiento propio, ligado a su origen.
+
+El adaptador sólo persiste claves de listas en su espacio de nombres; conserva
+otros datos del blob global y rechaza formatos desconocidos sin sobrescribirlos.
+Agrupa y serializa escrituras, conserva el último cambio mientras hay una
+escritura pendiente y permite reintentar fallos; los avisos de almacenamiento
+quedan identificados en consola. No usa el blob de campaña ni guarda credenciales.
+Guardar/cerrar la vista espera las escrituras pendientes. Las pruebas usan blobs
+simulados, sin editar archivos de datos del usuario.
+
+En conjuros, Nueva deja de mostrar textos/acciones fijos: un conjuro ordinario
+preparado ofrece **Despreparar**, uno sin preparar ofrece **Preparar** y una lista
+de clase ya preparada ofrece **Cambiar preparación**, con sus controles compartidos.
+**Lanzar** aparece sólo cuando el cálculo compartido lo considera disponible;
+se mantienen rituales y lanzamientos gratuitos/a voluntad válidos. Una ficha
+sin definición o a 0 PG no cuenta como lista para lanzar. El mismo cálculo sigue
+alimentando los filtros y controles de Actual. No cambian los comandos ni costes.
+El prototipo canónico aplica la misma condición entre su filtro sintético de
+disponibilidad y su botón Lanzar; conserva datos y acciones de ejemplo separados.
+
+Validación inicial: **102 pruebas en ocho archivos**, incluidos una sesión nueva
+con `localStorage` borrado, las tres listas, prioridad/dirección/selecciones,
+preservación de datos globales, escrituras concurrentes/fallidas y estados de
+preparación/lanzamiento. Después se añadió una prueba del arranque con lectura
+nativa pendiente y se reforzó el cierre de la cola de escrituras. Typecheck y
+`npm run build:v2 -- --emptyOutDir=false` pasaron; queda el aviso habitual de
+chunks grandes. La suite V2 completa ejecutó **1574 pruebas en 176 archivos**:
+pasaron 1573 y una expectativa antigua de Actual contaba como listos tres conjuros
+sin definición. Se actualizó esa expectativa para contar sólo el ritual con
+definición y volvieron a pasar las **31 pruebas de `player-interface.test.ts`**.
+No hubo cambios adicionales de código de producción tras la ejecución global;
+no se repitió toda la suite después de corregir la expectativa. `git diff --check`
+pasó.
+
+Siguiente tarea concreta: cerrar y reabrir TaleSpire después de cambiar filtros
+en Acciones/Conjuros/Equipo; verificar prioridad, dirección, casillas y búsqueda.
+Comprobar Preparar/Despreparar/Cambiar preparación y la aparición de Lanzar tras
+preparar, gastar/recuperar recursos o perder acceso a un objeto. Confirmar rituales
+y usos gratuitos legítimos, ambos temas y 320/440/640 px. La comprobación real de
+la WebView y dos clientes continúa pendiente. Actual sigue por defecto y la
+elección de interfaz permanece local.
+
+### Color del texto por tipo de daño · 2026-11-21
+
+Los nombres de tipos de daño de ataques y conjuros usan ahora su color semántico:
+fuego naranja, frío celeste, rayo azul, ácido verde amarillento, veneno verde,
+radiante dorado, psíquico rosa, fuerza/necrótico violetas y tonos propios para
+los daños físicos y trueno. Curación mantiene un verde específico. El nombre
+del tipo permanece visible; los tipos desconocidos conservan texto neutro.
+
+Nueva, Actual, los paneles compartidos y los conjuros de monstruos reutilizan
+`damage-types.ts` y la hoja común `design-system/damage-types.css`. Las etiquetas
+con varios tipos se separan para dar a cada nombre su color. Se reconocen los
+nombres españoles/ingleses del catálogo. La paleta tiene variantes claras y
+oscuras, con contraste comprobado de al menos 4.5:1 en las superficies de tarjeta.
+Los comandos, fórmulas y reglas no cambian.
+
+El único prototipo canónico conserva sus acciones sintéticas y sus íconos
+locales. Su paleta y reglas de color quedan embebidas, sin solicitudes de red;
+se actualizan con `node scripts/update-ui-prototype-damage-colors.mjs`. No se
+agregaron íconos ni HTML alternativos.
+
+Validación: **94 pruebas en seis archivos** (Nueva, Actual, monstruos, prototipo,
+sistema de diseño y bundle). Después del ajuste final de estilo del prototipo
+y la comprobación de daño mixto pasaron otra vez **55 pruebas en tres archivos**.
+Typecheck, `git diff --check` y
+`npm run build:v2 -- --emptyOutDir=false` pasaron; el build activo está actualizado
+y conserva el aviso habitual de chunks grandes. No se repitió toda la suite V2
+para este cambio de presentación.
+
+Siguiente tarea concreta: recargar TaleSpire y comprobar colores en ataques,
+conjuros de daño único/mixto y paneles, a 320/440/640 px y en ambos temas; revisar
+también los indicadores de salvación y las tiradas tras los arreglos anteriores.
+La validación visual en la WebView sigue pendiente. Actual continúa por defecto
+y la elección sigue local; no se modifican `.localstorage/` ni Toolset.
+
+### Indicadores de salvación con característica y dificultad · 2026-11-21
+
+A pedido del usuario, los indicadores de resolución por salvación muestran
+siempre el ícono aprobado `shield-check`, la característica abreviada y luego
+la dificultad: por ejemplo, `SAB 15`, `INT 14` o `CAR 16`. Se usa la característica
+de la salvación del objetivo, no la característica de lanzamiento del conjurador.
+La ayuda y el nombre accesible conservan el nombre completo y la indicación CD.
+
+El formato compartido está aplicado a las tarjetas de conjuros de Nueva,
+las lecturas de juego/edición de Actual y sus paneles en Nueva, los conjuros
+almacenados cuando requieren salvación y las tarjetas de conjuros de monstruos.
+Se reconocen nombres y abreviaturas en español e inglés. Si falta la CD del
+monstruo se mantiene `pendiente` y su aviso de configuración. No cambian reglas,
+tiradas, comandos ni datos de campaña.
+
+El prototipo canónico conserva su ejemplo sintético de Bola de fuego y ahora
+muestra el ícono y `DES 15`; mantiene SVG local y ayuda offline. Se reutiliza
+el ícono existente, sin agregar nombres al sprite ni crear otros HTML.
+
+Validación: **96 pruebas en siete archivos**, incluidos los seis tipos de
+salvación en Nueva y Actual (juego/edición), característica del objetivo distinta
+de la del conjurador, CD pendiente de monstruos, prototipo offline, conjuros de
+objetos/almacenados y regresión del bundle. Typecheck y el build con
+`npm run build:v2 -- --emptyOutDir=false` pasaron; se conserva el aviso de chunks
+grandes. `git diff --check` pasó. No se repitió la suite V2 completa después de
+este cambio de presentación; la ejecución completa anterior corresponde al
+arreglo de arranque de abajo.
+
+Siguiente tarea concreta: recargar en TaleSpire y revisar que el indicador
+ícono/característica/valor se lea completo en 320/440/640 px, ambos temas y las
+tarjetas/paneles de ambas interfaces. Confirmar también la bandeja de dados tras
+el arreglo de arranque y retomar el recorrido operativo del 2026-11-19. La
+validación visual en la WebView sigue pendiente. No se toca `.localstorage/`
+ni Toolset; Actual continúa por defecto y la elección de interfaz sigue local.
+
+### Corrección del arranque y dados nativos · 2026-11-21
+
+Ante el reporte de botones sin dados y `timeout waiting on user callback. init
+failed`, se corrigió una carrera en el arranque compartido. Antes se detectaba
+`window.TS` una sola vez durante la evaluación del módulo: si la inyección
+llegaba después, se iniciaba el modo navegador y no se registraba el callback
+de estado. Además, todos los callbacks dependían de terminar de cargar el módulo.
+La documentación oficial permite que los scripts HTML precedan a la inyección:
+<https://symbiote-docs.talespire.com/index.html#injection>.
+
+`v2.html` registra ahora todos los callbacks del manifiesto con un script
+síncrono anterior al bundle y conserva los eventos hasta conectar la aplicación.
+El arranque relee el API al recibir `hasInitialized`; el modo navegador sólo
+se decide después de `load` si no existe `TS`. Se conservan Actual por defecto,
+la preferencia local y los comandos de juego existentes en ambas interfaces.
+
+Validación: **1554 pruebas en 175 archivos** en la suite V2 completa, con dos
+workers y timeout de 20 segundos. Antes pasaron **32 pruebas en cinco archivos**, incluyendo inyección
+tardía con envío a la bandeja y recepción del resultado en Actual/Nueva,
+inicialización anterior al módulo, arranque único, iniciativa y el HTML del
+build de producción con todos los callbacks del manifiesto. Typecheck y
+`npm run build:v2 -- --emptyOutDir=false` pasaron, con el aviso habitual de
+chunks grandes. `git diff --check` pasó. El build activo está regenerado. No se modificaron datos de
+`.localstorage/` ni Toolset.
+
+Límite: no se pudo conectar al depurador local de TaleSpire; la corrección está
+validada con el API simulado y el bundle real, pendiente de confirmar en el juego.
+Siguiente tarea concreta: recargar el Symbiote en TaleSpire, comprobar que no
+aparece el timeout y pulsar una característica/salvación/habilidad en ambas
+interfaces; confirmar que aparece el dado en la bandeja y se recibe su resultado.
+Después continuar el recorrido operativo y visual pendiente del 2026-11-19.
+
+### Acciones integradas y filtros por cliente/campaña · 2026-11-19
+
+El usuario pidió conservar los filtros por jugador/sesión, reducir Descanso a
+sus opciones y ejecutar las acciones desde Nueva sin navegar por la ficha previa.
+Esta entrega sustituye los accesos generales de juego de las iteraciones anteriores:
+
+- Conjuros, Equipo y Acciones guardan búsqueda, selecciones múltiples, prioridad,
+  dirección y apertura en preferencias locales del cliente, separadas por campaña
+  y rol. Cambiar de personaje no las reinicia; recargar Nueva las restaura. No se
+  guardan en la campaña ni se sincronizan con otros jugadores. Se normalizan datos
+  inválidos, criterios obsoletos y criterios nuevos; el almacenamiento inaccesible
+  no impide jugar. Los menús transitorios y mensajes no se persisten.
+- Descanso sólo muestra corto/largo y gasto de dados con su curación registrada.
+  PG, agotamiento, preparación y recursos de clase tienen sus propios accesos.
+  No hay selector de sección, modo, personajes, historial ni paneles de clase
+  dentro de Descanso.
+- Las tarjetas de acciones tienen Lanzar, Ataque y Daño según sus capacidades.
+  Lanzar habilita las resoluciones; cada tirada exitosa consume sólo su botón.
+  Se invocan los mismos handlers de `BrowserApp`, sin abrir una vista de juego.
+  Se conservan modos d20, inspiración, condiciones, fallos y daño de armas nativas,
+  incluidos crítico, 20 natural y la elección de Hoja Fásica.
+- Los recursos ordinarios gastan su uso desde Ficha. Los recursos con operación
+  de clase se identifican por sus IDs de runtime; abren sus controles junto al
+  recurso, en lugar de navegar a Rasgos. Recuperación arcana muestra los espacios
+  a recuperar y Canalizar Divinidad sus poderes disponibles. Las reservas con
+  varias operaciones comparten sus controles autoritativos de clase. Una operación
+  de clase con un único botón y sin campos se ejecuta desde Usar, sin abrir un
+  panel adicional. Se espera el comando completo, incluida la generación de su
+  ID, antes de actualizar la ficha o permitir cerrar.
+- Lanzamiento de conjuros y gestión de un objeto abren sólo la entidad elegida,
+  dentro de su tarjeta, sin navegación general ni ajustes de personajes. La
+  preparación ordinaria se cambia directamente; las clases que preparan una
+  lista abren esa lista con sus límites y requisitos compartidos. Los accesos de
+  cabecera a acciones/conjuros quedan identificados como editores.
+- Los paneles integrados esperan operaciones antes de cerrar y conservan su DOM,
+  campos y foco cuando Nueva recibe actualizaciones. Editores generales y gestión
+  GM siguen usando sus controladores compartidos y sus presentaciones aisladas.
+  Actual sigue siendo el valor por defecto; no se carga su CSS para el personaje.
+
+El prototipo canónico sigue siendo sintético y offline. Conserva los filtros al
+cambiar personaje y los restaura desde su almacenamiento propio de demostración;
+comparte únicamente el helper de preferencias de presentación. Sus acciones de
+ejemplo siguen separadas de los comandos de campaña. No se añaden HTML ni iconos.
+No se modifica `.localstorage/` ni Toolset.
+
+Validación: la suite V2 completa pasó con **1549 pruebas en 175 archivos**, dos
+workers y timeout de 20 segundos. Después se completó la ejecución directa de
+recursos de clase sin elecciones y su espera de comandos; pasaron **112 pruebas
+en diez archivos**, incluidos los recorridos de Nueva, filtros, gestos, prototipo,
+Clérigo, daño nativo de armas y la regresión del build minificado. No se repitió
+la suite completa después de ese ajuste. Una última ejecución pasó **133 pruebas
+en once archivos**: Nueva (31 recorridos operativos), las diez interfaces de clase
+y el daño directo de arma con 20 natural integrado en Nueva. Typecheck y el build final con
+`npm run build:v2 -- --emptyOutDir=false` pasaron; se conserva el aviso habitual
+de chunks grandes. `git diff --check` pasó.
+
+Límite: las pruebas DOM no validan el layout de la WebView. No hay validación
+nueva en TaleSpire ni con dos clientes reales. Las operaciones sobre objetivos
+externos conservan los límites y confirmaciones del controlador compartido.
+
+Siguiente tarea concreta: recargar Nueva en TaleSpire y comprobar los filtros
+tras cambiar personaje y recargar, Descanso sin controles ajenos, un ciclo
+Lanzar/Ataque/Daño y las opciones de Canalizar Divinidad/Recuperación arcana.
+Recorrer conjuros, preparación y objetos dentro de sus tarjetas, cerrar con
+Escape y repetir con recepción remota mientras hay campos pendientes. Revisar
+320/440/640 px, ambos temas y teclado/táctil; contrastar los resultados con otro
+cliente en Actual. Ajustar sólo la presentación con esa evidencia y mantener
+los comandos compartidos y el único prototipo canónico.
+
+### Opciones múltiples con casillas y Todos · 2026-11-17
+
+El usuario pidió poder marcar varias opciones dentro de cada criterio y que
+Todos marque el conjunto. Se aplica en Conjuros, Equipo y Acciones de Nueva
+y en el único prototipo canónico, conservando las fichas compactas y su arrastre:
+
+- Cada opción tiene una casilla nativa, en lugar del selector de una sola opción.
+  Los valores marcados dentro de un criterio se combinan con OR; los distintos
+  criterios se combinan con AND. Una tarjeta con varios valores coincidentes
+  aparece una sola vez. Ninguna opción marcada da una lista vacía.
+- Todos marca todas las casillas a la vez; desmarcarlo vacía la selección. Se
+  ve marcado si están todas, sin marcar si no hay ninguna e indeterminado si
+  hay algunas. Marcar cada opción individualmente hasta completar el conjunto
+  equivale a pulsar Todos. En ese estado también se incluyen las opciones nuevas
+  recibidas; una selección parcial conserva sus marcas y no añade valores nuevos.
+- Las fichas muestran una opción, «N opciones» o «Ninguno» cuando corresponde.
+  Los contadores siguen contando únicamente datos públicos. Al reordenar se
+  conserva el conjunto marcado, su dirección y el desempate Nombre A–Z.
+- El menú permanece abierto al marcar, con foco en la casilla y conservando
+  su desplazamiento. Esto también se conserva en recepciones remotas. Se mantiene
+  Escape, clic fuera, arrastre/teclado y la alternativa Antes/Después. Las filas
+  completas de casillas tienen objetivo táctil de 44 px, sin agrandar la franja.
+- La selección es estado local de presentación (`values: null` para Todos,
+  array vacío para ninguno y array de claves para una selección parcial).
+  No hay cambios de campaña, migraciones ni reglas de juego. El HTML conserva
+  datos sintéticos y el helper se regenera con el script existente. No se
+  añaden iconos ni dependencias, ni se toca `.localstorage/` o Toolset.
+
+Archivos: `next-list-filters.ts`, `next-app.ts`, comprobaciones de filtros vacíos
+en las tres listas, `next.css`, pruebas y HTML canónico regenerado.
+
+Validación: typecheck y **104 pruebas en once archivos** pasaron: listas,
+gestos, prototipo, paneles operativos, disponibilidad y build minificado.
+Se cubren OR/AND, selección vacía, Todos, estado indeterminado, equivalencia
+al marcar individualmente el conjunto, recepción de opciones nuevas, foco,
+scroll y ausencia de escrituras. El build con
+`npm run build:v2 -- --emptyOutDir=false` pasó; conserva el aviso de chunks
+grandes. `git diff --check` pasó. No se repite la suite de reglas completa;
+no se cambia el cálculo de disponibilidad ni los comandos.
+
+Límite visual: las pruebas DOM no miden el WebView real. No se reintenta la
+automatización de navegador bloqueada anteriormente ni se afirma revisión
+visual nueva de TaleSpire.
+
+Siguiente tarea concreta: recargar Nueva y probar dos o más niveles/escuelas,
+categorías de equipo y activaciones de acciones. Comprobar Todos marcado,
+indeterminado y vacío; combinar dos criterios y revisar nombres A–Z. Abrir un
+menú largo, desplazarlo y marcar varias opciones de abajo sin perder posición;
+repetir con actualizaciones remotas. Arrastrar una ficha con varias marcas y
+revisar ambas direcciones, teclado y táctil a 320/440/640 px y ambos temas.
+Continuar luego con la revisión operativa y de dos clientes anterior.
+
+### Criterios compactos arrastrables con opciones al pulsar · 2026-11-17
+
+El usuario aclaró que imaginaba un criterio al lado de otro y sus opciones
+ocultas hasta pulsarlo. Esta iteración sustituye las filas de la entrega anterior
+en Conjuros, Equipo y Acciones de Nueva y en el único HTML canónico:
+
+- Fichas compactas en una franja que envuelve según el ancho. Cada una muestra
+  número de prioridad, nombre, dirección y valor filtrado cuando lo hay. El
+  criterio Nombre A–Z aparece fijo al final; no se puede arrastrar ni invertir.
+- Pulsar una ficha abre un único menú con el selector de filtro y su dirección.
+  Los controles «Antes/Después» quedan dentro de ese menú como alternativa.
+  Los selectores y botones de orden no ocupan lugar en la franja cerrada.
+  El menú flota junto a la ficha, acotado al ancho del panel; puede abrir hacia
+  arriba si falta lugar abajo. No se añade su altura al flujo de las tarjetas.
+- Arrastre con mouse mediante Drag and Drop y con táctil/lápiz mediante Pointer
+  Events, incluidos saltos entre filas. Se indica el destino antes/después y se
+  cambia la prioridad solo al soltar. Los valores y direcciones viajan con el
+  criterio. Se rechazan arrastres externos y entre secciones; Escape, cancelación
+  o reemplazo de la vista durante la recepción no aplican una operación parcial.
+- Con teclado, Alt + flechas mueve la ficha y conserva el foco. Al abrir el
+  menú se enfoca su selector. Escape cierra primero el menú y vuelve a la ficha;
+  otro Escape pliega Filtros. Clic fuera cierra las opciones sin consumir la
+  acción de navegación/juego que se pulsó. Un arrastre táctil no abre además
+  el menú mediante su clic sintético. Controles táctiles de al menos 44 px.
+- Se mantienen los mismos filtros, orden real, desempate alfabético, búsquedas,
+  contadores, privacidad, comandos y configuración local de la entrega anterior.
+  La maqueta sigue con datos sintéticos y sin operaciones de campaña. El helper
+  de presentación y el controlador de gestos se incrustan con el generador
+  existente; el sprite oficial se regeneró (105 SVG locales).
+
+Archivos principales: `next-list-filters.ts`, `next-filter-drag.ts`,
+`next-app.ts`, `next.css`, HTML canónico y generador de filtros. No se modifica
+`.localstorage/`, Toolset, las reglas de juego ni el valor por defecto de Actual.
+
+Validación: typecheck y **98 pruebas en once archivos** pasaron, incluidas cinco
+de gestos, los recorridos de arrastre de Nueva/prototipo, apertura y cierre de
+un único menú, paneles operativos y regresión del build minificado. El build con
+`npm run build:v2 -- --emptyOutDir=false` pasó y conserva el aviso de chunks
+grandes. No se repite la suite de reglas completa en este cambio de interacción.
+
+Límite: las pruebas DOM validan eventos, orden, foco y estados; no miden el
+layout real. No se reintenta la automatización de Chrome bloqueada en la entrega
+anterior ni se afirma validación visual nueva en TaleSpire.
+
+Siguiente tarea concreta: recargar Nueva y revisar las fichas de filtros a
+320/440/640 px y en ambos temas. Arrastrar entre posiciones y entre filas,
+comprobar los indicadores de destino y el nombre fijo al final. Abrir una ficha
+de la primera/última fila y cerca del borde inferior para comprobar el menú,
+su ajuste al ancho y el foco. Repetir con táctil/lápiz y Alt + flechas; cancelar
+el gesto, pulsar fuera y usar Escape. Combinar después los valores y direcciones
+ya registrados en la entrega anterior, incluida una recepción remota durante
+el arrastre. Continuar luego con la validación operativa y de dos clientes.
+
+### Filtros combinables y prioridades de orden en las tres listas · 2026-11-17
+
+Se aplica el pedido del usuario en Nueva y en el único HTML canónico:
+
+- Conjuros, Equipo y Acciones tienen un botón **Filtros**, cerrado inicialmente,
+  con contador de criterios que excluyen resultados. La búsqueda queda accesible
+  fuera del desplegable. Escape cierra el panel y devuelve el foco al botón.
+- Cada fila tiene selector de valor, dirección ascendente/descendente y botones
+  para subir/bajar prioridad, utilizables con teclado y táctil. Las listas se
+  ordenan por esas filas de arriba hacia abajo; «Todos» ordena sin excluir.
+  El nombre A–Z es siempre el último desempate y no puede invertirse ni moverse.
+  Los datos sin registrar quedan al final en ambas direcciones.
+- Conjuros incluye nivel, tiempo, genera daño, concentración, duración,
+  ataque/salvación, escuela, tipo de daño/curación, estado de lanzamiento,
+  requiere preparación, preparación, ritual, alcance, componentes, salvación,
+  origen, característica de lanzamiento y efecto activo. La curación sola no
+  cuenta como daño. Se usan metadatos registrados, sin deducirlos del texto.
+- «Listo para usar» usa `spellLaunchState`, extraído sin cambiar su cálculo
+  desde BrowserApp a un helper compartido con Actual: espacios, preparación,
+  rituales, objetos, usos innatos y modos gratuitos conservan sus reglas.
+- Equipo filtra tipo/categoría, equipado, mágico, sintonía/requisito, consumible,
+  utilizable, cargas, efecto, identificación, grupo, cantidad, pesos, valor,
+  daño, tipos de arma/defensa y propiedades. Los datos privados y el grupo de
+  objetos sin identificar no participan en opciones, contadores ni orden.
+- Acciones filtra categorías, activación, daño/tipo, alcance, característica,
+  competencia, tipo de arma, propiedades, modo y origen. Las categorías de las
+  acciones y propiedades de objetos coinciden sin duplicar tarjetas cuando
+  tienen varios valores. Las tres listas mantienen filtros,
+  prioridades, direcciones y apertura al navegar o recibir actualizaciones.
+  La configuración es local a esta ejecución y se reinicia al cambiar personaje
+  o campaña; «Limpiar filtros» conserva prioridades y direcciones elegidas.
+- Daño usa **espadas cruzadas**; curación conserva su corazón. El prototipo
+  sigue siendo sintético y autónomo, con SVG oficiales y ayudas locales.
+  `scripts/update-ui-prototype-filters.mjs` incrusta únicamente el helper de
+  presentación y su CSS; las facetas de ejemplo y las reglas de juego siguen
+  separadas. El generador de iconos incluye referencias de Nueva para no perder
+  iconos usados solo por la aplicación (102 SVG incrustados).
+
+Implementación: `next-list-filters.ts`, `next-actions.ts`, `next-spells.ts`,
+`next-equipment.ts`, `next-app.ts`, `next.css`, `spell-launch-state.ts`, el HTML
+canónico y sus generadores. Actual sigue por defecto, con elección local.
+No se modifica `.localstorage/` ni Toolset.
+
+Validación final: typecheck y **92 pruebas en diez archivos** pasaron, incluidas
+las **21 pruebas** del prototipo y las cinco de conjuros de objetos.
+Cubren precedencia real, dirección por fila, desempate alfabético, unidades de
+tiempo, combinaciones, curación, disponibilidad tras agotar espacios, privacidad,
+independencia entre listas, foco y Escape, sin escrituras de campaña. El build
+con `npm run build:v2 -- --emptyOutDir=false` pasó; conserva el aviso de chunks
+grandes. La suite V2 completa ejecutó **1527 pruebas en 173 archivos**:
+1526 pasaron y la prueba de las 54 combinaciones de Cazador agotó su límite
+explícito de 15 segundos (`ranger-builder.test.ts`, ajeno a estos cambios).
+La repetición aislada de esa prueba, con un worker y sin cambiar su límite,
+pasó en 13,28 segundos. No se modifican el generador ni sus pruebas para elevar
+ese límite. `git diff --check` pasó. No se repite toda la suite después de
+la ejecución aislada.
+
+Límite visual: Computer Use capturó Chrome, pero la revisión automática bloqueó
+abrir una pestaña porque no pudo determinar su URL actual con suficiente
+confianza. Se detuvo la automatización del navegador; no se intentó eludir el
+bloqueo. No hay validación visual nueva de los filtros ni prueba en TaleSpire.
+
+Siguiente tarea concreta: recargar Nueva en TaleSpire y abrir Filtros en las tres
+listas a 320/440/640 px, claro/oscuro y teclado/táctil. En Conjuros, poner tiempo
+primero y daño segundo, invertir ambos y comprobar nombres A–Z dentro de cada
+empate; combinar concentración, preparación y listo/no listo. Agotar/restaurar
+un recurso por comandos normales y comprobar que se actualiza la lista sin
+perder filtros/foco. En Equipo, comprobar que un objeto sin identificar no
+revela opciones privadas al filtrar/ordenar. Revisar longitud de selectores,
+envoltura de botones y foco al mover una fila hasta un extremo. Después continuar
+la validación de paneles operativos y dos clientes registrada el 2026-11-16.
+
+### Ficha operativa sin abrir la presentación de Actual · 2026-11-16
+
+El usuario pidió completar las funciones de la ficha dentro de Nueva. Se elimina
+el montaje de la ficha clásica completa al abrir un panel de personaje:
+
+- `next-character-panel.ts` y su CSS presentan una barra compacta propia de Nueva,
+  selector de sección, Jugar/Editar, mensajes de resultado, modos d20, historial,
+  creación/gestión de personajes y tema. Sin cabecera, pestañas ni CSS de Actual.
+- `CharacterPanelPresentation` permite reutilizar los formularios, bindings y
+  comandos de `BrowserApp` con esta presentación. No se duplican reglas de clase,
+  tiradas, catálogos, validaciones, persistencia ni transferencias. Los controles
+  específicos de acciones, conjuros, inventario, rasgos, progresión, notas, extras,
+  comercio y biblioteca funcionan dentro del panel. Los formularios compartidos
+  reciben los estilos compactos de Nueva; no se reescribe cada editor de dominio.
+- PG, descansos y recursos tienen controles propios: daño con defensas de objetos,
+  curación, temporales, muerte, descansos corto/largo, gasto de dados de golpe con
+  curación registrada y agotamiento. Se incluyen los paneles de clase, también
+  Recuperación arcana, con los mismos comandos autoritativos.
+- Más → Iniciativa permite solicitar la lista, tirar, enviar el resultado y
+  compartir estadísticas mediante el runtime de la sesión. Si no hay transporte
+  disponible, se informa en el panel. Los modos temporales se consumen y regresan
+  a la ficha con su estado actualizado.
+- Cambiar sección o modo espera el guardado del resumen, conserva borradores
+  inválidos y restaura el foco. La navegación se serializa sin perder elecciones
+  rápidas y no altera las preferencias de pestaña/modo de Actual. Crear otro
+  personaje o cambiar tema también guarda primero el resumen pendiente.
+- Se conservan espera de escrituras al cerrar, conflictos remotos y descarte
+  explícito, protección de objetos sin identificar y restricciones de 0 PG.
+  Los personajes del GM usan el mismo panel. Combate/contenido/herramientas de
+  campaña conservan el panel `GmApp` previo: son una presentación separada de
+  la ficha y sus módulos/estilos se cargan solo al abrir ese control GM.
+
+Actual sigue por defecto y la elección es local. La maqueta canónica conserva
+sus recorridos sintéticos, sin modificaciones en esta iteración ni HTML nuevos.
+No se modifica `.localstorage/` ni Toolset.
+
+Validación: **22 pruebas de comportamiento** en `next-live.test.ts`, usando las
+factorías de producción y repositorios en memoria. A las 12 anteriores se suman
+dados de golpe/agotamiento, reglas de descansos, edición y daño de acciones,
+preparación, notas/extras, monedas entre fichas, navegación con borrador inválido,
+iniciativa, Recuperación arcana/progresión y creación. `interface-build.test.ts`
+comprueba el artefacto minificado y que las dependencias estáticas del panel de
+personaje incluyan su CSS propio y excluyan `styles.css?inline` de Actual.
+Pasaron **76 pruebas en siete archivos** (`next-live`, `next-interface`,
+`next-play`, `interface-views`, `interface-startup`, `interface-build`,
+`ui-prototype`), typecheck, build con
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check`.
+Se conserva el aviso de chunks grandes. La suite V2 completa ejecutó **1521
+pruebas en 172 archivos**: 1520 pasaron y una detectó pérdida de foco al terminar
+la carga asíncrona de Progresión. Se corrigió preservando el control enfocado
+dentro del ShadowRoot al renderizar. Después de esa corrección pasaron las 76
+pruebas específicas, incluidas las 22 del panel y la comprobación de foco de
+Progresión; también se repitieron typecheck y build. No se repitió la suite
+completa tras este último ajuste de foco.
+
+Límite visual: el host de navegador informó que estaba indisponible. La captura
+de Chrome nativo mediante Computer Use se detuvo porque no pudo determinar la
+URL con suficiente confianza para aplicar su política. No se intenta eludir ese
+bloqueo. No hay revisión visual nueva ni validación dentro de TaleSpire o con dos
+clientes; las pruebas DOM no miden tamaños ni desbordamientos.
+
+Siguiente tarea concreta: recargar Nueva en TaleSpire y recorrer los paneles
+propios de personaje a 320/440/640 px, claro/oscuro y teclado/táctil. Verificar
+primero Editar y cambio de sección con borrador inválido, PG/dados/descansos,
+recursos de clase, preparación/lanzamiento, transferencia de objetos/monedas e
+iniciativa nativa. Repetir conflicto de resumen con dos clientes. Ajustar los
+editores compartidos por módulo con esa evidencia, manteniendo esta presentación
+y los comandos compartidos; continuar cualquier revisión de diseño en el único
+HTML canónico, sin copiar sus operaciones sintéticas.
+
+### Entrega anterior: Nueva operativa dentro de TaleSpire · 2026-11-15
+
+El usuario confirmó que quiere usar «Nueva» dentro del juego con su campaña
+real. Se amplía el piloto: Ficha, Acciones, Conjuros, Equipo y Más leen la
+campaña activa, sin datos del prototipo. Conjuros resuelve también definiciones
+oficiales y de campaña mediante los mismos resolutores de Actual, sin modificar
+las definiciones almacenadas ni el checksum al consultar.
+
+- Acciones → Jugar, Conjuros → Preparar/Lanzar y Equipo → Gestionar abren
+  paneles operativos integrados, enfocados en la entidad elegida. Reutilizan
+  `BrowserApp`, `CampaignApplication` y los servicios de la ejecución actual;
+  conservan reglas de clase, tiradas, recursos, transferencias y persistencia.
+  Los formularios completos conservan su presentación anterior dentro de un
+  ShadowRoot; todavía no se ha rediseñado cada formulario.
+- Editar, PG, descansos, recursos de rasgos, progresión, notas, extras,
+  comerciantes y biblioteca tienen acceso a los controles existentes. Las
+  condiciones comunes usan directamente los comandos compartidos de campaña.
+  Personajes del GM incluye las mismas secciones; combate/contenido/herramientas
+  abren `GmApp` con su runtime real. Hay acceso a creación sin campaña/personaje.
+- El cierre espera operaciones pendientes y guarda el formulario de ficha; los errores
+  mantienen el borrador abierto. Un cambio remoto de la misma ficha conserva
+  el borrador y bloquea guardar sobre la revisión nueva; permite descartarlo
+  explícitamente y recargar. Se conserva el bloqueo con 0 PG, curación y muerte.
+- Se transfieren los estados locales de ventaja/desventaja e inspiración al
+  panel y de vuelta tras consumirlos. Se liberan suscripciones al cambiar de
+  interfaz; Nueva conserva un único respondedor de consultas del GM.
+- Actual sigue por defecto y la elección es local. El HTML canónico continúa
+  siendo sintético, autónomo y separado de la campaña; no se cambia en esta
+  iteración. No se modifica `.localstorage/` ni Toolset.
+
+Validación específica: **12 pruebas de comportamiento** en `next-live.test.ts`
+usan las factorías de producción, ambos controladores y un repositorio en
+memoria. Cubren equipado, espera de escritura, guardado inválido/corregido,
+conflicto remoto y descarte, transferencia entre dos fichas, condiciones,
+espacios/concentración, tiradas reales con modo transitorio, curación a 0 PG,
+catálogo sin escrituras, limpieza de suscripciones y controles GM.
+Pasaron **66 pruebas en siete archivos** (`next-live`, `next-interface`,
+`next-play`, `interface-views`, `interface-startup`, `interface-build`,
+`ui-prototype`), typecheck y build con
+`npm run build:v2 -- --emptyOutDir=false`. Se conserva el aviso de chunks
+grandes. Suite V2 completa: **1511 pruebas en 172 archivos**, con
+`npm run test:v2 -- --maxWorkers=2 --testTimeout=20000`, pasó; también
+`git diff --check`. La selección final de 66 pruebas se repitió tras los
+últimos ajustes de recarga de catálogo y títulos de panel.
+Las pruebas DOM no sustituyen la revisión del WebView de TaleSpire.
+
+Siguiente tarea concreta: recargar el symbiote, seleccionar Nueva y comprobar
+en TaleSpire los paneles a 320/440/640 px, teclado/táctil, temas claro/oscuro,
+tiradas nativas, descansos y reglas de clase. Con dos clientes, comprobar
+sincronización y conflicto de borradores. Después, trasladar progresivamente
+los formularios al diseño compacto manteniendo los mismos comandos y estas
+pruebas; no introducir reglas ni datos del prototipo en la aplicación.
+
+### Historial de presentación (antes de habilitar los paneles operativos)
+
+### Escuela en tooltip y tarjetas de Acciones compactas
+
+Se aplica el feedback siguiente en Nueva y en el único HTML canónico:
+
+- Se retira el nombre visible de escuela junto al nombre del conjuro. Su icono
+  conserva color y pasa a ser una ayuda enfocable, con nombre accesible y
+  tooltip «Escuela: …». El nivel/Truco permanece visible. Si falta escuela,
+  la ayuda dice «Escuela sin registrar»; escuelas desconocidas conservan su
+  texto registrado y el icono neutro. El foco del icono se restaura al recibir
+  cambios. Tamaño 24 px para mouse y 44 px táctil, con columna propia adaptada.
+- Acciones adopta la misma cabecera y franja de cifras/controles de Conjuros
+  y Equipo: padding 6 × 8 px, separación entre tarjetas 4 px, activación junto
+  al nombre y datos sin sangría de 38 px. Los botones sintéticos del HTML van
+  en la misma franja; las acciones sin cifras/controles no reservan esa fila.
+- Se conservan alcance, ataque/daño, colores, tooltips y reglas desplegables.
+  No se añaden acciones reales: Nueva conserva consulta y el HTML sus operaciones
+  sintéticas; Actual por defecto y preferencia local intactas.
+
+Validación: **48 pruebas en cuatro archivos** (`next-interface`, `next-play`,
+`ui-prototype`, `interface-build`), typecheck, build con
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron.
+Se ampliaron comprobaciones existentes de la ayuda de escuela, nombre accesible,
+foco/recepción, Escape local y controles de Acciones en la franja compacta.
+Sin iconos nuevos (97), cambios de reglas, campañas ni Toolset. Se conserva
+el aviso de chunks grandes. No se repitió la inspección visual limitada por
+el host de navegador; las pruebas DOM no miden alturas ni desbordamientos.
+
+Siguiente paso: recargar Nueva y el prototipo; revisar el icono de escuela con
+mouse/teclado/táctil, nivel visible y Acciones a 320/440/640 px, con activación
+y nombres largos, ataques con varias cifras y acciones sin ataque/daño.
+Confirmar foco, contraste y envoltura antes de otra reducción de dimensiones.
+
+### Menos espacio muerto en tarjetas de Conjuros y Equipo
+
+Se aplica el ajuste de densidad solicitado en Nueva y en el único HTML canónico.
+Cada tarjeta queda en dos conjuntos: cabecera y una franja flexible que reúne
+estados, cifras/cargas y, en la maqueta, sus controles sintéticos. Los antiguos
+contenedores de estados/cifras usan `display:contents` dentro de esa franja:
+no reservan filas ni la sangría izquierda de 38 px. Se conservan todos sus
+datos, nombres accesibles y tooltips.
+
+- Padding de tarjeta 6 × 8 px, icono de 24 px y separación entre tarjetas 4 px.
+- Escuela/tipo junto al nombre cuando cabe; Equipo conserva cantidad a la
+  derecha. Los nombres largos pueden envolver sin altura fija ni recorte.
+- Franja con separación 4 × 8 px, sin márgenes independientes para cada grupo.
+  Los botones del HTML comparten esa franja, a la derecha, con altura mínima
+  de 26 px para mouse. Si no cabe el contenido, envuelve de forma natural.
+- Se mantienen cifras a 12 px, nombres a 13 px, detalles desplegables y áreas
+  táctiles de al menos 44 px. Acciones conserva su distribución anterior.
+
+Validación: typecheck, **48 pruebas en cuatro archivos** (`next-interface`,
+`next-play`, `ui-prototype`, `interface-build`), build con
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron.
+Un DOM simulado confirmó dos hijos directos (detalle y franja), padding,
+flex/gaps y controles dentro de la franja en las dos clases de tarjeta. Esto
+no mide altura real ni permite afirmar un porcentaje de reducción. Sin iconos,
+reglas ni comandos nuevos; campañas y Toolset intactos. Persiste el aviso de
+chunks grandes y la limitación previa de inspección visual del navegador.
+
+Siguiente paso: recargar el prototipo y Nueva; revisar Conjuros/Equipo a
+320/440/640 px, nombres/tipos largos, varios estados, todas las cifras/cargas,
+botones, detalles abiertos y táctil. Confirmar densidad y saltos de línea con
+capturas reales antes de reducir fuentes o añadir otra distribución.
+
+### Equipo: inventario compacto, estados y carga
+
+Se aplica el pedido del usuario en Equipo de Nueva y del único HTML canónico:
+
+- Filas con icono/borde por categoría, nombre y cantidad visible. Armas en
+  rojo suave, defensas en azul, consumibles/equipado en verde, objetos mágicos
+  y sintonización en violeta, otros/sin identificar neutros. Estado y categoría
+  tienen iconos/texto además del color. Descripción y propiedades desplegables.
+- Cabecera compacta con monedas y carga transportada; Nueva muestra las
+  denominaciones registradas y usa `projectInventory` para peso/capacidad.
+  Barra acotada con total real accesible y sobrecarga roja; sin reglas propias
+  de capacidad. El peso unitario del HTML es dato sintético que viaja con sus
+  objetos al transferir, separado de las reglas/datos de la aplicación.
+- Peso, valor unitario registrado y cargas disponibles a la vista cuando
+  corresponde. Las cargas tienen contador/barra y estado agotado. Equipado,
+  guardado, sintonizado, sin sintonizar y efecto activo son estados distintos.
+- Búsqueda y siete filtros locales con contador en una barra a 4 px. Mágico
+  usa categoría/propiedad/requisito de sintonización registrados; puede coincidir
+  con otra categoría sin duplicar filas. Se omiten existencias de cantidad cero.
+- Se proyecta con `unidentifiedItemView` **antes de buscar, clasificar y contar**.
+  Los objetos sin identificar conservan nombre/apariencia públicos, cantidad y
+  peso; no revelan valor, capacidades, cargas ni estados privados por filtros,
+  etiquetas o tooltips. El GM del HTML conserva sus controles de identificación.
+- Actualizaciones conservan filtros, detalles abiertos, foco y cursor. Nueva
+  conserva consulta para equipar/sintonizar/usar/transferir/monedas. El prototipo
+  conserva esos recorridos sintéticos con controles compactos y ayudas; no se
+  habilitan comandos reales ni se copian sus operaciones simplificadas.
+
+Implementación: `next-equipment.ts`, `next-app.ts`, `next.css` y HTML canónico.
+Validación: typecheck, **48 pruebas en cuatro archivos** (`next-interface`,
+`next-play`, `ui-prototype`, `interface-build`), build con
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron.
+Se comprobaron ocultación en filtros/búsqueda, categorías, monedas, cantidad,
+carga/sobrecarga, cargas agotadas, inventario vacío, actualizaciones/foco,
+ausencia de escrituras y recorridos sintéticos de equipado/sintonía/uso,
+transferencia, monedas y deshacer. Sin iconos nuevos (97), reglas nuevas,
+cambios de campañas ni Toolset. El build conserva el aviso de chunks grandes.
+
+Límite: sigue pendiente inspección visual en navegador/TaleSpire; no se
+repitió el intento de host indisponible ni se midió layout con las pruebas DOM.
+Siguiente paso: revisar Equipo a 320/440/640 px, claro/oscuro, con nombres y
+saldos largos, varios estados, cargas 0/máximo, sobrecarga e inventario vacío.
+Comparar peso/capacidad/monedas con Actual y confirmar que buscar la identidad
+privada o filtrar Mágico no revela objetos sin identificar. Revisar teclado,
+tooltips y táctil antes de continuar con Más o conectar operaciones reales
+mediante comandos compartidos y pruebas de comportamiento.
+
+### Conjuros: escuelas, espacios y estados compactos
+
+Se aplica el pedido siguiente del usuario en Nueva → Turno → Conjuros y en
+Conjuros del único HTML canónico:
+
+- Misma estructura compacta de Acciones: icono/borde por escuela, nombre,
+  nivel y escuela, con reglas desplegables. Ocho escuelas con paletas
+  claro/oscuro e iconos oficiales existentes; escuela ausente/desconocida
+  conserva un tratamiento neutro sin deducirla del nombre del conjuro.
+- Preparado en verde, sin preparar neutro, concentración con C violeta y
+  ritual con R azul, siempre con nombres accesibles/tooltips locales.
+  Los conjuros que no requieren preparación se distinguen mediante su ayuda;
+  no se equipara preparación con disponibilidad real para lanzar.
+- Espacios disponibles/máximos con barra proporcional, vacíos resaltados y
+  nombre accesible. Nueva usa `projectEquipmentSpellSlots`, incluyendo las
+  capacidades/restauraciones existentes, sin escribir contadores.
+- Búsqueda local por nombre/escuela/descripción, filtros por nivel (0–9 según
+  datos presentes) y preparación en una barra con 4 px de separación. Estados
+  vacíos con Limpiar filtros. Contadores excluyen conjuros de objetos sin identificar.
+- Tiempo, alcance, duración, ataque o CD y daño/curación a nivel base quedan
+  visibles cuando están registrados. Valores de Nueva mediante
+  `projectSpellcasting`, `projectSpellDamageExpression` y `spellPersonalInfo`;
+  curación verde y daño rojo suave. No se inventan cifras para fichas sin
+  definición, ni se reconstruye un desglose de aportes que falta en el dominio.
+- Actualizaciones conservan filtro, detalle abierto, foco y cursor de búsqueda.
+  Nueva sigue en consulta para preparar/lanzar. El HTML conserva preparación,
+  catálogo, lanzamiento/ritual y gasto de espacios sintéticos; sus reglas y
+  datos no se copian a la aplicación. Actual por defecto y elección local intactas.
+
+Implementación: `next-spells.ts`, integración en `next-app.ts`, `next.css` y
+HTML canónico. Validación: typecheck, **46 pruebas en cuatro archivos**
+(`next-interface`, `next-play`, `ui-prototype`, `interface-build`),
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron.
+Se verificaron cifras proyectadas, CD y etiqueta de salvación, curación,
+espacios agotados, nivel 9, búsqueda sin tildes, filtros/vacíos, datos ausentes,
+actualización/foco, protección de identidad y preparación/ritual/gasto sintéticos.
+Sin SVG nuevos (97 oficiales), cambios de reglas, campañas ni Toolset.
+El build mantiene el aviso conocido de chunks grandes.
+
+Límite: sigue pendiente inspección visual en navegador/TaleSpire; no se
+repitió el intento de host indisponible ni se presentan pruebas DOM como layout.
+Siguiente paso: revisar Conjuros en el prototipo y Nueva a 320/440/640 px,
+claro/oscuro, nombres/duraciones largos, preparación/ritual/concentración,
+escuelas desconocidas y varios niveles de espacios agotados. Comparar
+ataque/CD/daño con Actual, incluidos trucos escalados, distintas características
+y conjuros de objetos identificados. Confirmar densidad/tooltips/foco/táctil
+antes de extender el diseño o habilitar preparación/lanzamiento reales con
+comandos compartidos y pruebas de comportamiento.
+
+### Corrección de espaciado en la barra de Acciones del prototipo
+
+La captura del usuario muestra demasiado espacio entre filtros y modos d20.
+Se agrupan en una misma barra con separación de 4 px; Ventaja/Desventaja y sus
+candados pasan a una fila flexible alineada a la derecha, con salto si falta
+ancho. Se anula en ese contexto la posición de grid heredada de Ficha y se
+conservan sus tamaños táctiles. Solo cambia el HTML canónico: Nueva mantiene
+Acciones en consulta y no tiene esos controles de ejecución.
+
+Validación: **18 pruebas del prototipo** y `git diff --check` pasaron. Un DOM
+simulado confirma la barra compartida y estilos calculados; no mide el layout
+real. Sin iconos ni reglas nuevos. No se hizo build de la aplicación para este
+ajuste exclusivo de la maqueta. Siguiente paso: volver a abrir Acciones en el
+prototipo y revisar el espacio a 320/440/640 px, conservando los candados y el
+área táctil. La inspección visual posterior al ajuste sigue pendiente.
+
+### Acciones: categorías visuales y cifras compactas
+
+Se aplica el siguiente pedido del usuario en Nueva → Turno → Acciones y en
+la sección Acciones del único HTML canónico:
+
+- Filas compactas con icono, nombre, activación y borde lateral según categoría:
+  ataque rojo suave, acción ámbar, adicional verde azulado, reacción violeta y
+  otras neutras. El color se acompaña de icono y texto; hay paletas claro/oscuro.
+- Filtros locales con nombre/icono/contador y selección subrayada. Respetan las
+  categorías guardadas, incluidas acciones con varias categorías, sin duplicar
+  filas. No representan acciones gastadas ni cambian la economía del turno.
+- Alcance, bono de ataque, expresión/tipo de daño visibles sin desplegar; se
+  omiten las cifras que no corresponden. Ataque y daño se obtienen de
+  `projectActionAttackModifier`/`projectActionDamageBonus`, compartidos con Actual.
+  Los tooltips identifican el total y la falta de desglose de aportes, sin
+  inventar procedencia. Descripción, propiedades y tipo de arma se despliegan.
+- Se mantiene la consulta en Nueva: el rótulo Consulta y su ayuda remiten a
+  Actual para tirar o gastar recursos. La maqueta ofrece tiradas/gasto de cargas
+  sintéticos separados, ejemplos de ataque cuerpo a cuerpo/a distancia,
+  adicional, reacción y objeto; no agrega tiradas/daño a acciones sin ellos.
+- Los objetos sin identificar tampoco revelan acciones en los contadores.
+  Al recibir cambios se conservan filtro, descripción abierta y foco en cifras
+  o controles existentes. No hay escrituras de campaña por filtrar/consultar.
+
+Implementación en `next-actions.ts`, `next-app.ts`, `next.css` y el HTML canónico.
+Validación: typecheck, **44 pruebas en cuatro archivos** (`next-interface`,
+`next-play`, `ui-prototype`, `interface-build`) y build con
+`npm run build:v2 -- --emptyOutDir=false` pasaron; se conserva el aviso de chunks
+grandes. Se probaron filtros y vacíos, cifras recibidas, lectura/foco, protección
+de objetos sin identificar, tooltips offline y cargas/deshacer sintéticos.
+Sin iconos nuevos (97 oficiales), cambios de reglas, campañas ni Toolset.
+
+Límite: no se repitió el acceso al navegador que acababa de informar host
+indisponible. Las pruebas DOM no validan dimensiones reales, contraste visual
+ni TaleSpire. Siguiente paso: recargar Nueva → Turno y revisar Acciones a
+320/440/640 px en claro/oscuro: nombres/alcances largos, categorías combinadas,
+listas vacías, detalles, teclado/tooltips y controles táctiles de 44 px.
+Comparar ataque/daño con Actual en la misma ficha. Revisar también las
+salvaciones de muerte de la iteración anterior antes de continuar con Conjuros
+o conectar nuevas acciones mediante comandos compartidos.
+
+### Salvaciones de muerte: recorrido visual hacia muerte y vida
+
+Se aplica el pedido del usuario en Nueva y en el único HTML canónico:
+
+- Panel con borde rojo, acento lateral y fondo rojo tenue; se retiran los
+  párrafos explicativos. El título y los contadores conservan lectura directa.
+- Calavera roja a la izquierda y corazón verde a la derecha. Son los controles
+  para registrar fallo/éxito, con nombre accesible y tooltip local. Tres flechas
+  por lado se llenan desde el centro (0 PG) hacia su extremo; las completadas
+  incluyen cruz/check para distinguir el estado además del color.
+- Reinicio con icono en la esquina superior. Curación separada debajo; Nueva
+  conserva su campo de PG y comando compartido. En el HTML abre su diálogo
+  sintético. Controles de resultado de 38 px para mouse y 44 px en táctil.
+- Sin cambios de reglas ni comandos: a 0 PG continúan las restricciones;
+  tres fallos cierran los incrementos y el tercer éxito recupera 1 PG de forma
+  atómica. Actual sigue predeterminada y la preferencia sigue siendo local.
+
+Validación: typecheck, **42 pruebas en cuatro archivos** (`next-play`,
+`next-interface`, `ui-prototype`, `interface-build`), build minificado con
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron.
+Se ampliaron pruebas existentes para marcas, orden muerte/vida, nombres
+accesibles, tooltips offline, reinicio, contadores resueltos y tercer éxito.
+Sin iconos nuevos: se conservan los 97 SVG oficiales del prototipo.
+No se modificaron campañas ni Toolset. El build conserva el aviso de chunks grandes.
+
+Límite: el host de navegador volvió a informar que no está disponible. No se
+afirma inspección visual, medición de layout ni pruebas en TaleSpire/dos clientes.
+Siguiente paso: recargar Nueva → Ficha con un personaje de prueba a 0 PG;
+revisar el panel a 320/440/640 px en claro/oscuro, con estados 0/0, 1/2 y
+0/3, foco/tooltips y controles táctiles. Confirmar legibilidad de las flechas,
+curación y desaparición del panel al tercer éxito antes de retocar dimensiones.
 
 ### Distribución definitiva 1.0.45 y changelog acumulado
 
@@ -920,52 +2284,26 @@ datos ficticios para la revisión visual; está fuera del build y de Git.
 
 ## Siguiente tarea concreta
 
-**Revisar el bloque compacto dentro de Ficha y la cabecera común en TaleSpire.**
-La consulta y la primera capa de funciones compartidas están implementadas;
-no volver a copiar el estado ni las reglas sintéticas del HTML.
+Verificar la última entrega del 2026-11-23 detallada al comienzo:
 
-Orden de trabajo:
+1. Recargar TaleSpire y revisar Equipo en Nueva: equipar/guardar, sintonizar,
+   controles pertinentes y separación de cantidad, cargas y usos.
+2. Resolver una capacidad con ataque y daño, y otra con la cruz de fallo.
+   Retirar los dados de daño después del ataque y confirmar que finalizar
+   registra el coste. Repetir el recorrido pasando de Equipo a Acciones.
+3. Administrar una curación a otra ficha y comprobar dosis y PG tras el resultado;
+   revisar última carga, recuperación por evento y efectos del objeto consumido.
+4. Abrir el editor propio: ajustar una referencia sin cambiar sus reglas,
+   añadir desde catálogo, crear un objeto propio y transferir una pila simple.
+   Comprobar contadores individuales, borradores inválidos y cambios remotos.
+5. Revisar censura del nombre en tarjeta/editor/título/búsqueda/filtros e
+   identificación por GM. Probar almacenados, vuelo, estudio y capacidades
+   especiales; ambos temas, 320/440/640 px, teclado/táctil y dos clientes.
 
-1. Leer este estado. Seleccionar Nueva y recargar en TaleSpire. Jugador: Ficha;
-   GM: Personajes. Revisar a 320/440/640 px, con nombres largos, temporales,
-   condiciones, recursos usados y personajes sin builder. Revisar Inspiración
-   con etiqueta/estado, Descanso/Competencia, modos apilados verde/rojo, barra y
-   fondo de PG al 100/50/0% y temporales independientes. Verificar iconos, foco,
-   tooltip, Escape y desplazamiento. Registrar evidencia visual; la revisión
-   automática de DOM no demuestra que la WebView se vea correctamente.
-2. Revisar selector/Editar/Más opciones en cada sección de jugador y GM.
-   Nivel, PG, identidad y controles hasta Desventaja deben aparecer solo dentro
-   de Ficha (Personajes en GM), nunca en la cabecera común ni en Equipo/Turno/Más.
-   Revisar los controles de mouse de 26 px, la adaptación táctil de 44 px y los
-   valores de identidad sin títulos visibles, con ayuda al enfocar/pasar el mouse;
-   guardar color en dos personajes de prueba mediante la interfaz autorizada,
-   recargar y comprobar que cada uno conserva el suyo. Verificar identidad,
-   nombres largos, cierre del menú con Escape/clic fuera y contraste claro/oscuro.
-   Comparar las cifras con Actual usando la misma ficha y sin editar campaña
-   desde herramientas de desarrollo. Donde falta procedencia, completar el
-   contrato de dominio y sus pruebas; no deducir causas por diferencia. No
-   sumar de nuevo bonos de velocidad/CA ya guardados. Conservar CSS aislado y
-   repetir la regresión del build minificado ante cambios de carga/estilos.
-3. Con otro cliente en Actual, comprobar que su interfaz no cambia y que Nueva
-   refleja cambios de PG/condiciones enviados desde Actual. Hacerlo con datos
-   de prueba en un entorno autorizado, sin editar `.localstorage/` directamente.
-4. Ajustar diseño en `next-sheet.ts`/`next.css` con el feedback del juego y
-   mantenerlo consistente con el único HTML canónico. Las revisiones de diseño
-   y flujos siguen en ese mismo HTML, sin crear nuevas maquetas por iteración.
-   Combate GM conserva su alcance anterior de cola guardada, sin control nativo.
-5. Si no está disponible TaleSpire o la captura de navegador, registrar qué
-   falta y continuar con escenarios de navegador/datos ficticios. No marcar
-   la validación real como completada ni habilitar acciones por esa razón.
-6. La primera interacción d20 ya está conectada: comprobar en el juego una
-   solicitud por pulsación, inspiración/modo temporal o bloqueado y fallos.
-   Después acordar si sigue iniciativa, ataques/conjuros o PG completos.
-   Descansos/Recuperación arcana siguen después,
-   con comandos compartidos y vistas previas reales según el plan, sin copiar
-   la lógica simplificada del prototipo.
-
-El selector con cambio inmediato mientras se edita es una etapa posterior:
-requiere inventariar borradores, operaciones y dados pendientes y resolverlos
-sin pérdida ni repetición. No basta con añadir `location.reload()` al selector.
+Conservar Actual por defecto y la elección local. Continuar el diseño en el
+único HTML canónico, con operaciones sintéticas. No editar `.localstorage/`
+ni Toolset. La recuperación de resoluciones pendientes tras recarga forzada no
+está implementada; el cierre controlado exige terminarlas antes.
 
 ## Decisiones que siguen abiertas
 

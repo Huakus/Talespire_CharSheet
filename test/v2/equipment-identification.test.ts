@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { createCharacter } from "../../src/domain/character/create-character";
 import { normalizeEquipmentDefinition } from "../../src/domain/equipment/equipment-catalog";
 import { CharacterInventoryItemV2Schema } from "../../src/domain/character/character-inventory-model";
-import { itemIsIdentified, unidentifiedItemView } from "../../src/domain/equipment/equipment-identification";
+import { itemIsIdentified, unidentifiedItemView, unidentifiedItemName } from "../../src/domain/equipment/equipment-identification";
 import { setInventoryItemEquipped, useInventoryItem, spendInventoryItemCharges, inventoryItemsCanStack, upsertInventoryItem } from "../../src/domain/character/character-inventory";
 import { projectInventory, projectAbilityScore } from "../../src/domain/character/character-projection";
 import { BrowserApp } from "../../src/ui/browser-app";
@@ -25,6 +25,15 @@ function fixture() {
   return c;
 }
 describe("unidentified equipment", () => {
+  it('masks Unicode letters deterministically without exposing more than ten percent',()=>{
+    expect(unidentifiedItemName('Áéíóúñabcd')).toBe('Á*********');
+    expect(unidentifiedItemName('Vara')).toBe('****');
+    expect(unidentifiedItemName('Armadura secreta')).toBe('A******* *******');
+    const item=fixture().inventory[0]!,view=unidentifiedItemView(item);
+    expect(unidentifiedItemView(view)).toEqual(view);
+    expect(JSON.stringify(view)).not.toContain(item.name);
+    expect(view.identification!.name).toBe(view.name);
+  });
   it("keeps old copies identified without changing their serialized shape", () => {
     const item = fixture().inventory[0]!; delete item.identification;
     expect(itemIsIdentified(item)).toBe(true);
@@ -32,7 +41,7 @@ describe("unidentified equipment", () => {
   });
   it("removes hidden information from presentation without mutating resources", () => {
     const item = fixture().inventory[0]!, original = JSON.stringify(item), visible = unidentifiedItemView(item);
-    expect(visible.name).toBe("Armadura polvorienta"); expect(visible.description).toBe("Tiene grabados antiguos.");
+    expect(visible.name).toBe(unidentifiedItemName(item.name)); expect(visible.description).toBe("Tiene grabados antiguos.");
     expect(visible.armor).toBeNull(); expect(visible.charges).toBeNull(); expect(visible.bonuses).toEqual([]);
     expect(JSON.stringify(visible)).not.toContain("Secreto absoluto"); expect(JSON.stringify(item)).toBe(original);
   });
@@ -65,7 +74,7 @@ describe("unidentified equipment", () => {
       view.activeSheetTab = "inventory"; view.sheetMode = mode; return view.renderCharacterForm(c);
     };
     for (const mode of ["play","edit"] as const) {
-      const html = render(false,mode); expect(html).toContain("Armadura polvorienta"); expect(html).not.toContain("Armadura secreta"); expect(html).not.toContain("Secreto absoluto");
+      const html = render(false,mode); expect(html).toContain(unidentifiedItemName(c.inventory[0]!.name)); expect(html).not.toContain("Armadura secreta"); expect(html).not.toContain("Secreto absoluto");
     }
     expect(render(true,"edit")).toContain('data-inventory-field="identified"');
   });

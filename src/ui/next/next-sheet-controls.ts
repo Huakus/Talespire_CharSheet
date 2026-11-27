@@ -1,10 +1,16 @@
+import type { SpellExecutionState } from '../spell-execution';
 import type { CharacterV2 } from "../../domain/character/character-v2";
 import { experienceProgress, EXPERIENCE_THRESHOLDS, type ManualRollModeState } from "../character-play-controls";
 import { nextIcon } from "./next-icons";
 
-export interface SheetInteraction { enabled: boolean; busy: boolean; armed: boolean; manual: ManualRollModeState | null; }
+export interface SheetInteraction { enabled: boolean; busy: boolean; armed: boolean; manual: ManualRollModeState | null; operational?:boolean; recipients?:readonly CharacterV2[]; equipmentResolutions?:ReadonlyMap<string,import('./next-equipment-runtime').EquipmentExecutionState>; actionResolutions?: ReadonlyMap<string, SpellExecutionState>; spellResolutions?: ReadonlyMap<string, SpellExecutionState>; }
 export const consultation: SheetInteraction = { enabled: false, busy: false, armed: false, manual: null };
 export const canPlay = (c: CharacterV2, state: SheetInteraction) => state.enabled && !state.busy && c.combat.hitPoints.current > 0;
+export function workspaceControl(c:CharacterV2,state:SheetInteraction,code:string,label:string,icon:Parameters<typeof nextIcon>[0],allowAtZero=false):string {
+  if(!state.operational)return '';
+  const escape=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
+  return `<button type="button" class="ns-operation" data-next-workspace="${escape(code)}" aria-label="${escape(label)}" data-next-tip="${escape(label)}" ${state.busy||(!allowAtZero&&c.combat.hitPoints.current<=0)?'disabled':''}>${nextIcon(icon)}<span>${escape(label)}</span></button>`;
+}
 export function levelControl(c: CharacterV2, state: SheetInteraction): string {
   const progress=experienceProgress(c.identity.level,c.identity.experience),start=EXPERIENCE_THRESHOLDS[progress.level-1]!,ready=progress.next!==null&&progress.current>=progress.next;
   const remaining=progress.next===null?'Nivel máximo':`Faltan ${Math.max(0,progress.next-progress.current).toLocaleString('es-AR')} PX`;
@@ -22,6 +28,10 @@ export function rollModeControl(c:CharacterV2,state:SheetInteraction):string {
 export function deathControl(c:CharacterV2,state:SheetInteraction):string {
   if(c.combat.hitPoints.current>0)return '';
   const saves=c.combat.deathSaves,resolved=saves.successes>=3||saves.failures>=3,disabled=!state.enabled||state.busy;
-  const marks=(kind:'successes'|'failures')=>Array.from({length:3},(_,i)=>`<span class="ns-death-mark ${kind} ${saves[kind]>i?'achieved':''}" aria-hidden="true"></span>`).join('');
-  return `<section class="ns-group ns-death"><h3>Salvaciones de muerte</h3><div class="ns-death-meter" role="img" aria-label="${saves.successes} éxitos y ${saves.failures} fallos">${marks('successes')}${marks('failures')}</div><p>${resolved?'Salvaciones resueltas.':'Al tercer éxito recuperás 1 PG.'} Con 0 PG solo podés gestionar salvaciones o recibir curación.</p><div class="ns-death-actions"><button type="button" data-next-play="death:success" ${disabled||resolved?'disabled':''}>+ Éxito</button><button type="button" data-next-play="death:failure" ${disabled||resolved?'disabled':''}>+ Fallo</button><button type="button" data-next-play="death:reset" ${disabled||(!saves.successes&&!saves.failures)?'disabled':''}>Reiniciar</button></div><form data-next-form="heal"><label>Curación<input name="amount" type="number" min="1" step="1" required value="1" ${disabled?'disabled':''}></label><button type="submit" ${disabled?'disabled':''} data-next-tip="Curar">${nextIcon('heart-pulse')} Curar</button></form></section>`;
+  const marks=(kind:'successes'|'failures')=>`<span class="ns-death-path ${kind}">${Array.from({length:3},(_,i)=>`<span class="ns-death-mark ${saves[kind]>i?'achieved':''}" data-step="${i+1}">${nextIcon(kind==='failures'?'x':'check')}</span>`).join('')}</span>`;
+  const outcome=(kind:'successes'|'failures')=>{
+    const failure=kind==='failures',label=failure?'Registrar fallo':'Registrar éxito';
+    return `<div class="ns-death-end ${kind}"><button type="button" class="ns-death-outcome" data-next-play="death:${failure?'failure':'success'}" aria-label="${label}" data-next-tip="${label}${failure?' · hacia la muerte':' · hacia la vida. Al tercer éxito recuperás 1 PG'}" ${disabled||resolved?'disabled':''}>${nextIcon(failure?'skull':'heart-pulse')}</button><span class="ns-death-count" aria-hidden="true">${saves[kind]}<small>/3</small></span></div>`;
+  };
+  return `<section class="ns-group ns-death"><div class="ns-death-heading"><h3>Salvaciones de muerte</h3><button type="button" class="ns-death-reset" data-next-play="death:reset" aria-label="Reiniciar salvaciones de muerte" data-next-tip="Reiniciar salvaciones de muerte" ${disabled||(!saves.successes&&!saves.failures)?'disabled':''}>${nextIcon('refresh-cw')}</button></div><div class="ns-death-rail">${outcome('failures')}<div class="ns-death-meter" role="img" aria-label="${saves.successes} éxitos y ${saves.failures} fallos"><span class="ns-sr-only">${saves.successes} éxitos y ${saves.failures} fallos</span>${marks('failures')}<span class="ns-death-zero" aria-hidden="true">0<small>PG</small></span>${marks('successes')}</div>${outcome('successes')}</div><form data-next-form="heal"><label><span class="ns-sr-only">PG a recuperar</span><input name="amount" aria-label="PG a recuperar" data-next-tip="PG a recuperar" type="number" min="1" step="1" required value="1" ${disabled?'disabled':''}></label><button type="submit" ${disabled?'disabled':''}>${nextIcon('heart-pulse')} Curar</button></form></section>`;
 }

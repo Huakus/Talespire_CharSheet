@@ -6,6 +6,9 @@ import {
 } from "../../src/domain/character/character-resources";
 import type { CharacterV2 } from "../../src/domain/character/character-v2";
 import { createTestCharacter } from "../fixtures/native-campaign";
+import {createGuidedFighter} from '../../src/domain/character/fighter-builder';
+import {FeatChoiceSchema} from '../../src/domain/character/character-builder-model';
+import {phbFighterCreation} from '../fixtures/phb-fighter-builder';
 
 const time = "2026-07-25T16:00:00.000Z";
 
@@ -43,6 +46,36 @@ describe("character statistics projection", () => {
 });
 
 describe("character resource commands", () => {
+  it('honors Durable when healing with a short-rest die', async () => {
+    const creation=phbFighterCreation('human-variant');creation.initialFeat=FeatChoiceSchema.parse({key:'durable',ability:'constitution'});
+    const character=await createGuidedFighter('chr_11111111111111111111111111111111','build_11111111111111111111111111111111',creation,time);
+    character.combat.hitPoints.current=1;
+    const modifier=projectCharacterStatistics(character).abilityModifiers.constitution;
+    const result=applyCharacterResourceCommand(character,{kind:'short-rest',hitDiceRolls:[1]},{expectedRevision:character.revision,updatedAt:time});
+    expect(result.effects.hitPointsChangedBy).toBe(Math.max(2,2*modifier,1+modifier));
+  });
+  it('atomically spends short-rest dice and restores eligible resources without mutating its input', async () => {
+    const character=await characterFixture();
+    character.combat.hitDice.remaining=2;
+    character.traits=[{id:'trg_11111111111111111111111111111111',order:0,title:'Rest',collapsed:false,traits:[{id:'trt_11111111111111111111111111111111',order:0,name:'Reserve',description:'',collapsed:false,adjustment:null,effect:{active:false,description:''},uses:{used:2,maximum:2,reset:'short-rest'}}]}];
+    const before=structuredClone(character);
+    const result=applyCharacterResourceCommand(character,{kind:'short-rest',hitDiceRolls:[2,3]},{expectedRevision:0,updatedAt:time});
+    expect(result.character.combat.hitPoints.current).toBe(17);
+    expect(result.character.combat.hitDice.remaining).toBe(0);
+    expect(result.character.traits[0]!.traits[0]!.uses.used).toBe(0);
+    expect(result.character.revision).toBe(1);
+    expect(result.effects.hitPointsChangedBy).toBe(7);
+    expect(character).toEqual(before);
+  });
+
+  it('rejects too many dice and impossible or fractional results before completing a short rest', async () => {
+    const character=await characterFixture();
+    const apply=(rolls:number[])=>applyCharacterResourceCommand(character,{kind:'short-rest',hitDiceRolls:rolls},{expectedRevision:0,updatedAt:time});
+    expect(()=>apply([1,2])).toThrow(InsufficientHitDiceError);
+    for(const rolls of [[11],[0],[-1],[2.5],[NaN]])expect(()=>apply(rolls)).toThrow();
+    expect(character.combat.hitDice.remaining).toBe(1);
+    expect(character.combat.hitPoints.current).toBe(10);
+  });
   it("records the third death success and recovers one HP in the same revision, without changing its input", async () => {
     const character = await characterFixture();
     character.combat.hitPoints.current = 0;

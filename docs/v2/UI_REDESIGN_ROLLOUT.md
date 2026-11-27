@@ -2,8 +2,279 @@
 
 Fecha: 2026-11-03.
 Estado: primera implementación autorizada y realizada el 2026-11-03. Selector
-local y piloto de consulta disponibles; validación real en TaleSpire pendiente.
+local y Nueva con paneles operativos disponibles; validación real en TaleSpire pendiente.
 Leer [continuidad y siguiente tarea](UI_REDESIGN_PROGRESS.md) al retomar.
+
+Política vigente · 2026-11-27: Tradicional (Actual) para GM y Nueva para jugadores
+por defecto, con rol resuelto antes de cargar la vista. Una elección explícita
+local prevalece; las preferencias se separan por rol y «Predeterminada» restaura
+el valor del rol, incluso si había una elección antigua. El control superior
+permite cambiar durante la sesión: «Aplicar ahora» espera guardados/preferencias,
+comprueba borradores y resoluciones pendientes y sólo entonces recarga. La
+recuperación tras fallo de arranque sigue disponible. Pasaron 126 pruebas en
+cinco archivos, nueve de notas y TypeScript. Ver
+[continuidad](UI_REDESIGN_PROGRESS.md) para los próximos pasos. Los apartados que
+describen Actual por defecto global o elección sólo tras recarga manual son
+antecedentes históricos.
+
+Notas de campaña · 2026-11-27: sección compartida para jugadores y GM con
+creación/edición remota, sin depender de un personaje. Disponible en Actual,
+Nueva y control GM; las notas personales y privadas se conservan. La migración
+de `campaign_player_notes` está aplicada, con RLS por membresía y revisiones que
+evitan sobrescribir una edición concurrente desde la interfaz. Realtime y
+actualización manual; en modo local se informa la necesidad de conexión. Pasaron
+186 pruebas en ocho archivos, TypeScript, build y verificación SQL con rollback.
+El prototipo es sintético. Pendiente revisión visual y dos clientes reales;
+pasos en [continuidad](UI_REDESIGN_PROGRESS.md). Actual sigue por defecto.
+
+Inventario y pociones · 2026-11-26: Nueva permite equipar y sintonizar también
+desde su editor propio; conserva los comandos, requisitos y límite de tres
+objetos. Las pociones muestran «Beber» y «Dar a…» con el receptor plegado hasta
+abrirlo. Beber fija al portador y dar exige elegir destinatario, conservando
+consumo y curación atómicos. Actual y la preferencia local se mantienen. El
+prototipo canónico incorpora ambos recorridos sintéticos; comprobaciones y
+siguiente revisión en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Descansos · 2026-11-26: Nueva usa un panel propio de preparación. Elegir corto
+o largo sólo muestra sus efectos; «Completar» aplica el comando compartido.
+El corto integra tiradas opcionales de Dados de Golpe y guarda su curación y
+recuperación en una única revisión; el largo no ofrece tiradas. Se conservan
+resultados ante fallos y se evita aplicar una preparación sobre una ficha
+modificada. Actual sigue por defecto y conserva sus controles. El prototipo
+canónico usa resultados sintéticos. Validación: 226 pruebas en 12 archivos,
+TypeScript y build correctos; quedan revisión visual y tiradas nativas con dos
+clientes. Ver la nueva entrada de continuidad para límites y pasos concretos.
+
+Objetos y editor propio · 2026-11-23: Nueva incorpora operaciones directas según
+la capacidad, con cantidad, cargas y usos separados. Las tiradas esperan sus
+resultados antes de aplicar el coste y conservan los comandos atómicos de
+curación/consumibles. Armas y conjuros de objetos reutilizan sus ejecuciones;
+las capacidades de objetos en Acciones comparten el controlador y los filtros.
+Última carga, recuperación, vuelo, estudio, almacenados y efectos conservan las
+reglas existentes. El editor propio gestiona datos personales y transferencias;
+las referencias son de consulta y las definiciones propias tienen un acceso
+explícito. Protege borradores y estados pendientes. Las transferencias desactivan
+estados del destinatario sin rellenar recursos y rechazan dividir contadores.
+Los nombres sin identificar dejan visibles floor(letras / 10) letras iniciales;
+la proyección oculta los demás datos y conserva intacto el nombre guardado.
+El prototipo canónico refleja los recorridos sólo con datos sintéticos. Ver
+progreso para las comprobaciones de 218, 126 y 63 pruebas (solapadas), el build
+y los límites visuales. Falta revisar TaleSpire y dos clientes reales. Actual
+sigue por defecto y la elección permanece local; no se modificaron campañas.
+
+Acciones por resultados y editor propio · 2026-11-23: Nueva empieza en Ataque,
+Daño o Usar según corresponda. Recibir el resultado del ataque habilita daño o
+la cruz de fallo; la acción se completa al recibir el último resultado. Conserva
+las tiradas y efectos nativos, con crítico/20 natural/Hoja Fásica compactos y
+colores semánticos. El modelo no añade costes de recursos a las acciones.
+«Editar acciones» abre un controlador y formulario propios de Nueva: ajustes
+personales, alta/baja de acciones propias y consulta de reglas vinculadas a
+objetos. No monta el editor de Actual. Valida antes de escribir, conserva el
+borrador ante conflictos y espera las escrituras al cerrar. El prototipo canónico
+refleja estos recorridos sólo con datos sintéticos por personaje. Ver progreso
+para las 262 pruebas acumuladas, revisión final de 106 pruebas y build; falta
+verificar presentación, tiradas reales y dos clientes en TaleSpire. Actual
+sigue por defecto y la elección permanece local.
+
+Editor de magia del personaje · 2026-11-23: «Editar conjuros» abre una
+vista y controlador propios de Nueva, sin montar el editor de Actual. Sólo
+permite característica/bonos de lanzamiento, espacios personales y alta/baja de
+conocidos desde referencias existentes; las reglas del conjuro son de consulta.
+Los niveles vacíos y el catálogo se despliegan a pedido y las listas tienen
+búsqueda/nivel y carga por bloques. Clase, origen y objetos conservan su gestión
+actual. Parámetros/espacios se guardan en una única mutación validada, con
+borrador conservado ante errores/conflictos y cierre que espera las escrituras.
+El prototipo canónico refleja el alcance con datos sintéticos. Ver progreso
+para las 210 pruebas, comprobaciones finales, build y revisión visual pendiente.
+Actual sigue por defecto y la elección permanece local; no hubo migraciones
+ni cambios de desarrollo en archivos de campaña.
+
+Conjuros al recibir resultados · 2026-11-23: el flujo vigente sustituye
+«Lanzar → Ataque → Daño». Empieza en Ataque o Daño según corresponda y sólo
+registra el gasto al recibir el resultado final; después del ataque, una cruz
+permite finalizar como fallo gastado sin daño. Lanzar queda para conjuros sin
+tiradas. Los eventos nativos se correlacionan con el personaje y plan originales;
+retiradas y errores permiten reintentar; un fallo al guardar el gasto no exige
+repetir dados ya resueltos.
+Los niveles son compactos, los botones usan colores semánticos y Filtros comparte
+fila con búsqueda en las tres listas, desplegándose debajo. El prototipo muestra
+el mismo recorrido con resultados explícitamente sintéticos. Ver progreso para
+261 pruebas, build y validación real pendiente en TaleSpire. Actual sigue por
+defecto y los pendientes se conservan sólo durante la sesión abierta.
+
+Conjuros del 2026-11-23: Nueva reúne «Preparar conjuros» en la cabecera,
+con preparación ordinaria y listas de clase compartidas. «Lanzar» registra el
+lanzamiento con un clic desde la tarjeta; nivel, ritual y opciones de clase se
+eligen allí. Luego aparece Ataque y después Daño cuando corresponden, con los
+handlers y dados compartidos. Se conservan resoluciones tras el último espacio
+y reintentos ante fallos sin volver a pagar. El prototipo canónico refleja el
+recorrido con acciones sintéticas. Ver progreso para 234 pruebas, build y la
+verificación pendiente en TaleSpire; Actual y la elección local se conservan.
+
+Descanso/Recursos del 2026-11-22: Nueva presenta estado, cantidades y acciones
+con los mismos estilos compactos de la ficha. Se mantienen handlers, límites y
+binders de clase; se explican estados sin dados, agotados y sin espacios para
+recuperar. El prototipo canónico comparte sólo los estilos y conserva su lógica
+sintética. Actual permanece por defecto. Ver progreso para pruebas y revisión
+visual pendiente por el bloqueo del control de navegador.
+
+Persistencia y conjuros del 2026-11-22: las listas de Nueva usan preferencias
+locales nativas de TaleSpire al estar dentro del juego, sin modificar el blob
+de campaña; conservan el respaldo de navegador y su separación por campaña/rol.
+Los botones de preparación reflejan el estado y Lanzar requiere disponibilidad
+compartida; el prototipo aplica su condición sintética equivalente. Ver progreso
+para validaciones y el cierre/reapertura real del juego que queda por comprobar.
+
+Color de daño del 2026-11-21: las etiquetas de ataques y conjuros en ambas
+interfaces, paneles y monstruos usan la paleta común por tipo, también para daños
+mixtos y en ambos temas. El único prototipo conserva una copia embebida para
+abrir offline. No cambia la ejecución de juego; revisar tras recargar TaleSpire.
+Ver progreso para las comprobaciones completadas y límites.
+
+Salvaciones del 2026-11-21: los indicadores de conjuros en ambas interfaces y
+monstruos muestran ícono, característica abreviada del objetivo y dificultad
+(`SAB 15`, por ejemplo); las ayudas mantienen el nombre completo y CD. Se
+actualiza el único prototipo offline sin modificar comandos ni reglas. Ver
+progreso para las 96 pruebas y la revisión visual pendiente en TaleSpire.
+
+Corrección del 2026-11-21: ambas interfaces comparten ahora callbacks disponibles
+antes del bundle y detección del API al inicializar, evitando entrar en modo
+navegador antes de la inyección de TaleSpire. Actual y la elección local se
+conservan. Antes de continuar la revisión visual, confirmar tras recargar que
+desaparece el timeout y los botones generan dados en la bandeja; ver progreso.
+
+Entrega del 2026-11-19: Nueva integra Lanzar/Ataque/Daño en las tarjetas,
+ejecuta los usos ordinarios desde Ficha y presenta las elecciones de clase junto
+al recurso. Descanso sólo contiene sus opciones y dados de golpe. Los paneles
+de conjuro/objeto se limitan a esa entidad y aparecen dentro de su tarjeta;
+preparación usa el comando directo o su lista de clase. No requieren abrir la
+presentación de Actual. Se mantienen los handlers compartidos y sus validaciones,
+los editores explícitos y los controles GM independientes. Actual sigue por defecto.
+Los filtros pasan a preferencias del cliente/campaña/rol y sobreviven a cambios
+de personaje y recargas; se sustituye su reinicio de la entrega histórica del
+2026-11-17. No hay cambios del esquema de campaña ni sincronización de estas
+preferencias entre jugadores. El prototipo conserva almacenamiento separado y
+acciones sintéticas. Prioridad siguiente: revisión real de persistencia,
+descansos, recursos y acciones integradas a distintos anchos, con recepción
+remota y otro cliente en Actual. Ver progreso para pruebas y límites visuales.
+
+Selección múltiple del 2026-11-17: los menús de criterios de las tres listas
+permiten marcar varias casillas. Todos marca el conjunto, desmarcarlo lo vacía
+y se muestra indeterminado cuando hay selección parcial. Las opciones se unen
+con OR dentro de cada criterio y los criterios se cruzan con AND. Las fichas
+arrastrables, las direcciones, Nombre A–Z fijo, privacidad y comandos se conservan.
+Los menús mantienen foco/desplazamiento durante el marcado y la recepción.
+Nueva y el prototipo offline comparten la presentación; no hay migraciones ni
+cambios de reglas. Ver la última iteración de progreso para pruebas y revisión
+visual pendiente de todas/algunas/ninguna opción y menús largos.
+
+Revisión compacta del 2026-11-17: a pedido del usuario, las filas de criterios
+se reemplazan por fichas contiguas arrastrables, con opciones de filtro y orden
+en un único menú al pulsar. Mouse, táctil/lápiz y teclado usan el mismo cambio
+local de prioridad; Nombre A–Z queda fijo. Se aplican a Nueva y al prototipo
+offline manteniendo los filtros, privacidad y comportamiento de juego previos.
+La validación visual siguiente se centra en envoltura, arrastre entre filas,
+menús dentro del panel estrecho y foco/cancelación. Ver la última iteración de
+progreso; no se afirma una nueva revisión visual en TaleSpire.
+
+Entrega del 2026-11-17: las listas de Conjuros, Equipo y Acciones de Nueva
+incorporan filtros combinables plegados, prioridades movibles y dirección por
+criterio. El desempate final por nombre A–Z es fijo. Estado listo/no listo de
+conjuros comparte el cálculo de los botones de Actual; no se añaden reglas ni
+comandos de juego. Se mantienen ocultos los datos de objetos sin identificar
+en opciones, contadores y orden. La configuración de listas vive en esta
+ejecución local, con conservación durante navegación/recepción de cambios.
+El único prototipo recibe el mismo patrón con datos sintéticos y SVG oficiales
+offline; daño usa espadas cruzadas. Actual sigue por defecto y no hay migraciones.
+Prioridad siguiente: revisión visual en TaleSpire de filtros, orden, anchos,
+foco y táctil, seguida de la validación operativa y de dos clientes anterior.
+Computer Use bloqueó la nueva pestaña por no poder determinar la URL de Chrome;
+no se afirma validación visual nueva. Ver progreso para comprobaciones exactas.
+
+Entrega del 2026-11-16: los paneles de personaje usan la presentación propia
+de Nueva sin montar la ficha ni cargar los estilos de Actual. Los formularios,
+bindings y comandos compartidos conservan las reglas y persistencia. Se completan
+PG/descansos, dados de golpe, agotamiento e iniciativa, junto con navegación
+de sección/Jugar/Editar que guarda primero el resumen y conserva errores y
+conflictos. El CSS clásico y `GmApp` se cargan solo para controles de campaña GM,
+fuera de la ficha. Actual sigue por defecto, elección local y sin migraciones.
+La maqueta canónica no cambia. Pasaron las 76 pruebas específicas (22 del panel),
+typecheck, build y comprobación de diff. La suite completa tuvo un único fallo
+de foco en Progresión, corregido y cubierto en la repetición específica final;
+ver progreso para el detalle de ejecución. Pendiente WebView a 320/440/640 px y sincronización de dos clientes:
+el host de navegador y la captura nativa bloquearon la revisión visual.
+
+Antecedente de la integración del 2026-11-15:
+
+Ampliación funcional del 2026-11-15 por pedido explícito del usuario: Nueva
+dentro de TaleSpire usa los datos reales y abre los controladores existentes
+de juego/edición/GM en paneles integrados con estilos aislados. Incluye
+Acciones, preparación/lanzamiento, inventario/transferencias, PG, descansos,
+rasgos, progresión, notas y herramientas. Las definiciones de conjuros usan
+el mismo catálogo/resolución que Actual, sin escribir al consultar. Cierre
+con espera de operaciones y guardado; errores/conflictos preservan borradores.
+Los formularios completos conservan su diseño previo. Actual sigue siendo
+el valor por defecto, elección local y retorno sin migraciones; la maqueta
+canónica sigue sintética. Las menciones de consulta siguientes son históricas.
+Antes de ampliar el rediseño de formularios, validar WebView estrecho, foco,
+táctil/temas, tiradas nativas y sincronización de dos clientes. Ver progreso.
+Pasaron 1511 pruebas V2 en 172 archivos, 66 comprobaciones específicas finales,
+typecheck y build; las pruebas DOM no verifican el aspecto real del WebView.
+
+Ajuste posterior del 2026-11-15 en Nueva y HTML canónico: escuela del conjuro
+en tooltip/nombre accesible del icono, con nivel visible. Acciones usa cabecera
+y franja de datos compactas, como Conjuros/Equipo, sin filas reservadas si no
+hay datos/controles. Pasan 48 pruebas, typecheck y build; inspección visual
+pendiente. Se conserva el alcance previo de cada interfaz y de la maqueta.
+
+Ajuste de densidad del 2026-11-15: Conjuros/Equipo comparten cabecera compacta
+y franja flexible de estados/cifras, con los botones sintéticos del HTML en
+esa misma franja. Menos padding, sangrías y filas separadas, conservando datos,
+tooltips y tamaño táctil. Pasan typecheck, 48 pruebas y build; revisión visual
+de alturas/saltos pendiente. Se mantiene el alcance previo de Nueva/Actual,
+preferencia local y separación de la maqueta respecto de la campaña.
+
+Revisión de Equipo del 2026-11-15: Nueva y el HTML canónico usan filas compactas
+por categoría con cantidad/estados, cargas visuales, monedas y barra de carga.
+Filtros/búsqueda locales sobre datos públicos: no revelan propiedades privadas
+de objetos sin identificar. Nueva consulta las proyecciones existentes y las
+operaciones reales siguen en Actual; el HTML conserva equipado/sintonía/uso,
+transferencia y monedas sintéticos. Pasan typecheck, 48 pruebas y build;
+inspección visual y comparación con Actual pendientes. Sin cambios de reglas,
+preferencia local, Actual por defecto o campañas.
+
+Revisión de Conjuros del 2026-11-15: Nueva → Turno y el HTML canónico comparten
+tarjetas compactas por escuela, espacios con barra y contadores, preparación,
+concentración/ritual y filtros/búsqueda locales. Las cifras de Nueva usan las
+proyecciones existentes; se excluyen conjuros de objetos sin identificar.
+Preparación y lanzamiento reales continúan en Actual; la maqueta conserva sus
+operaciones sintéticas. Pasan typecheck, 46 pruebas y build. Pendientes inspección
+visual estrecha/claro/oscuro y comparación con Actual. Se mantienen Actual por
+defecto, preferencia local y retorno sin migración de campañas.
+
+Ajuste posterior del 2026-11-15, exclusivo del prototipo: filtros y modos d20
+comparten barra a 4 px, con Ventaja/Desventaja en fila flexible y candados.
+Se conserva el área táctil. Pasan 18 pruebas; inspección visual posterior
+pendiente. No cambia el alcance de consulta de Acciones en Nueva ni su build.
+
+Revisión posterior, 2026-11-15: Acciones en Nueva → Turno y en el HTML canónico
+usa filas compactas, iconos/colores por categoría, filtros locales con contador,
+alcance/ataque/daño visibles y reglas desplegables. Los totales usan las mismas
+proyecciones que Actual y los contadores excluyen acciones de objetos sin
+identificar. Se conserva la consulta en Nueva y los controles sintéticos del
+HTML; no se habilitan tiradas ni gastos reales nuevos. Sin cambios de reglas,
+de Actual por defecto o de preferencia local. Pasan typecheck, 44 pruebas y
+build; pendientes revisión visual estrecha/claro/oscuro y comparación con Actual.
+
+Último ajuste, 2026-11-15: salvaciones de muerte en Nueva y en el HTML único
+con panel rojo y progresión desde el centro hacia calavera roja (izquierda) y
+corazón verde (derecha), tres marcas por lado con cruz/check. Los iconos de
+los extremos registran fallo/éxito; reinicio y curación siguen disponibles.
+Se retiran explicaciones permanentes y se conservan tooltips/nombres accesibles.
+La presentación usa los mismos comandos compartidos y la maqueta conserva sus
+acciones sintéticas. No cambia Actual, la preferencia local ni el tercer éxito
+que recupera 1 PG. Pasan typecheck, 42 pruebas y build; inspección visual en
+TaleSpire pendiente, incluyendo estados resueltos y panel estrecho.
 
 Último ajuste, 2026-11-09: cabecera común con selector/Editar/Más opciones en
 todas las secciones, sin clase repetida debajo del nombre. **El bloque completo
@@ -52,14 +323,17 @@ interrumpe ni recarga automáticamente una sesión de juego/edición. Guardar y
 resolver las operaciones antes de usar Recargar de TaleSpire sigue siendo una
 acción explícita del usuario. Ocultar el panel no aplica el cambio.
 
-Nueva ofrece un piloto de lectura de los datos existentes. Su regreso a Actual
-es inmediato y forzado por URL si hace falta, porque no hay edición ni acciones
-de juego en ese piloto. La elección inicial continúa siendo Actual.
+Nueva comenzó como piloto de lectura y ahora ofrece acceso a operaciones reales
+en paneles integrados. Antes de recargar hay que cerrar/guardar esos paneles y
+esperar las operaciones pendientes. La recuperación por URL permanece disponible.
+La elección inicial continúa siendo Actual.
 
 `src/main.ts` prepara los servicios compartidos y carga `classic-views.ts` o
 `next/next-views.ts`. La presentación no seleccionada y su CSS no se importan.
-Las vistas clásicas permanecen sin modificaciones. El piloto GM evita el
-sembrado de contenido y no arranca la sincronización de combate de `GmApp`.
+Los controladores clásicos añaden ciclo de cierre/contexto para poder alojarse
+en Nueva, conservando las operaciones compartidas. Sus estilos solo se cargan
+dentro de un ShadowRoot al abrir un panel; no alteran la ficha compacta. El panel
+GM arranca `GmApp` y su sincronización cuando se abre, con el runtime real.
 
 Esta entrega adapta la propuesta inicial: el selector se aplica en la siguiente
 recarga en lugar de intentar resolver todos los borradores y operaciones para
@@ -227,16 +501,17 @@ modificar el arranque. Abarcó cuatro partes:
    clientes, conservación de datos y regreso a Actual ante fallos de Nueva.
 
 El resultado implementado, sus módulos y las comprobaciones están en el
-[documento de continuidad](UI_REDESIGN_PROGRESS.md). Nueva dispone de un piloto
-navegable de consulta; las funciones pendientes se indican en pantalla y tienen
-regreso a Actual. La validación real en TaleSpire todavía falta.
+[documento de continuidad](UI_REDESIGN_PROGRESS.md). Nueva dispone de navegación
+compacta con datos reales y paneles operativos compartidos. La adaptación visual
+completa de esos formularios y la validación real en TaleSpire todavía faltan.
 
 ## Entregas propuestas
 
 La revisión de diseño utiliza una única maqueta evolutiva:
 `ui-redesign/compact-icon-sheet.html`. Sus operaciones son locales y sintéticas;
 su cobertura visual no habilita acciones en Nueva ni sustituye las condiciones
-de aceptación de las entregas. Actual sigue siendo la interfaz de juego.
+de aceptación de las entregas. Actual sigue por defecto; ambas interfaces
+ofrecen controles de juego compartidos.
 La Ficha visual ya fue trasladada a Nueva para consulta de datos reales, con
 recursos propios de aplicación. Se conserva el HTML como prototipo; no se
 incrusta su estado ni se reutilizan sus operaciones sintéticas.

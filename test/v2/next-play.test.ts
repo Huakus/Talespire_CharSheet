@@ -142,12 +142,19 @@ it('keeps inspiration and the next-roll mode when the dice request fails and sup
 it('shows death saves only at zero, blocks other actions and restores one HP atomically after three successes',async()=>{
   const s=await fixture(c=>{c.combat.hitPoints.current=0;});
   expect(s.root.querySelectorAll('.ns-death-mark')).toHaveLength(6);
+  expect(s.root.querySelector('.ns-death p')).toBeNull();
+  expect(s.root.querySelector('[data-next-play="death:failure"]')!.getAttribute('aria-label')).toBe('Registrar fallo');
+  expect(s.root.querySelector('[data-next-play="death:success"]')!.getAttribute('aria-label')).toBe('Registrar éxito');
+  expect(s.root.querySelector('.ns-death-rail')!.firstElementChild!.classList.contains('failures')).toBe(true);
+  expect(s.root.querySelector('.ns-death-rail')!.lastElementChild!.classList.contains('successes')).toBe(true);
   for(const button of s.root.querySelectorAll<HTMLButtonElement>('.ns-check,[data-next-play="inspiration"],[data-next-play^="mode:"]'))expect(button.disabled).toBe(true);
   const save=vi.spyOn(s.repository,'save');
   const forged=s.root.querySelector<HTMLButtonElement>('[data-next-play="inspiration"]')!;forged.disabled=false;forged.click();
   expect(save).not.toHaveBeenCalled();
   await s.click('death:success');await s.click('death:success');
   expect((await s.current()).combat.hitPoints.current).toBe(0);
+  expect(s.root.querySelectorAll('.ns-death-path.successes .achieved')).toHaveLength(2);
+  expect(s.root.querySelector('.ns-death-meter')!.getAttribute('aria-label')).toBe('2 éxitos y 0 fallos');
   await s.click('death:success');
   const c=await s.current();expect(c.combat.hitPoints.current).toBe(1);expect(c.combat.deathSaves).toEqual({successes:0,failures:0});
   expect(save).toHaveBeenCalledTimes(3); // No second heal command.
@@ -175,10 +182,16 @@ it('does not reroll or automatically reuse inspiration when consuming it conflic
 
 it('records failures and reset, caps the counters and permits healing in the zero-HP state',async()=>{
   const s=await fixture(c=>{c.combat.hitPoints.current=0;});
-  await s.click('death:failure');await s.click('death:reset');
+  await s.click('death:failure');
+  expect(s.root.querySelector('.ns-death-path.failures .achieved')!.getAttribute('data-step')).toBe('1');
+  expect(s.root.querySelector('.ns-death-meter')!.getAttribute('aria-label')).toBe('0 éxitos y 1 fallos');
+  await s.click('death:reset');
+  expect(s.root.querySelector('.ns-death .achieved')).toBeNull();
   expect((await s.current()).combat.deathSaves.failures).toBe(0);
   for(let i=0;i<3;i++)await s.click('death:failure');
   expect(s.root.querySelector<HTMLButtonElement>('[data-next-play="death:failure"]')!.disabled).toBe(true);
+  expect(s.root.querySelectorAll('.ns-death-path.failures .achieved')).toHaveLength(3);
+  expect(s.root.querySelector<HTMLButtonElement>('[data-next-play="death:success"]')!.disabled).toBe(true);
   await s.submit('heal',8);
   expect((await s.current()).combat.hitPoints.current).toBe(8);
   expect((await s.current()).combat.deathSaves).toEqual({successes:0,failures:0});

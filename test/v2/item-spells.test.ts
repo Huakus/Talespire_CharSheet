@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { spellLaunchState } from '../../src/ui/spell-launch-state';
 import { describe,it,expect } from "vitest";
 import { createSpeakWithDeadNecklace,SPEAK_WITH_DEAD_FEATURE } from "../../src/domain/equipment/campaign-magic-items";
 import { itemSpellSource,itemSpellState } from "../../src/domain/character/item-spells";
@@ -78,15 +79,15 @@ describe("item spell access",() => {
   });
   it("shows the item and its charge in both spell views and availability filters",async () => {
     const c = await equipped(),root = document.createElement("div");
-    const app = new BrowserApp(root,new CampaignApplication(new InMemoryCampaignRepository()),{ storageLabel: "test",diceRoller: { roll: async () => ({ kind: "rolled",totals: [1],summary: "ok" }) } }) as unknown as { renderSpellsPlay(character: CharacterV2): string;renderSpellCard(character: CharacterV2,spell: CharacterSpellV2): string;spellLaunchState(character: CharacterV2,spell: CharacterSpellV2): { canLaunch: boolean }; };
+    const app = new BrowserApp(root,new CampaignApplication(new InMemoryCampaignRepository()),{ storageLabel: "test",diceRoller: { roll: async () => ({ kind: "rolled",totals: [1],summary: "ok" }) } }) as unknown as { renderSpellsPlay(character: CharacterV2): string;renderSpellCard(character: CharacterV2,spell: CharacterSpellV2): string; };
     const spell = c.spellcasting.spells.at(-1)!;
-    expect(app.spellLaunchState(c,spell).canLaunch).toBe(true);
+    expect(spellLaunchState(c,spell).canLaunch).toBe(true);
     const html = app.renderSpellsPlay(c);
     expect(html).toContain("Collar de hablar con los muertos");
     expect(html).toContain("Objeto · nivel 3 · 1/1 cargas");
     expect(app.renderSpellCard(c,spell)).toContain("Objeto · nivel 3 · 1/1 cargas");
     c.inventory.find((i) => i.id === itemId)!.attuned = false;
-    expect(app.spellLaunchState(c,spell).canLaunch).toBe(false);
+    expect(spellLaunchState(c,spell).canLaunch).toBe(false);
     expect(app.renderSpellsPlay(c)).toContain("Sintonizá el objeto");
   });
 });

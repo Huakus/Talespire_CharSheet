@@ -19,6 +19,15 @@ npm run check
 The application entry point is `v2.html`; production assets are generated in
 `dist-v2/` and loaded by `manifest.json`.
 
+Campaign player notes are shared across all members, with explicit create/edit
+and save controls in **Notas**. They require the connected database and are
+independent of character sheets, personal notes and private GM notes. Concurrent
+edits retain the local draft and show the saved version before reloading. The
+table is protected by campaign membership RLS; verification is in
+`supabase/tests/campaign_player_notes.sql` (run as the database owner, with four
+registered identities; its fixtures are rolled back). Shared notes live in their
+own table and are not included in character/campaign-state JSON exports.
+
 To generate the mod.io ZIP, run `npm run package:modio`. The package includes
 all current runtime assets, both interfaces and the icon license. It excludes
 old build outputs retained locally for TaleSpire. These untracked outputs are
@@ -37,10 +46,12 @@ git add -- dist-v2/v2.html dist-v2/.vite/manifest.json dist-v2/third-party
 The consolidated release notes are in
 [Changelog 1.0.43 → 1.0.45](docs/v2/CHANGELOG_1.0.43_TO_1.0.45.md).
 
-The **Interfaz** control offers **Actual** (default) and a **Nueva** pilot.
-The choice is local and takes effect on the next Symbiote reload; save
-work and finish pending operations before reloading. Nueva has a direct return
-to Actual. For redesign work, start with the
+The **Interfaz** control defaults to **Tradicional (Actual)** for GMs and **Nueva**
+for players. Choices are local and stored separately for each role. Existing
+explicit choices are respected; select **Predeterminada** to restore the role's
+default. Select a version and press **Aplicar ahora** to save pending changes and
+reload; unfinished operations or unsaved manual editors block the switch.
+Emergency recovery to Tradicional remains available. For redesign work, start with the
 [current implementation status and next task](docs/v2/UI_REDESIGN_PROGRESS.md).
 
 Nueva includes the compact character sheet with real statistics, bundled SVG
@@ -48,7 +59,7 @@ icons, source tooltips, XP/level progression, inspiration and temporary/locked
 advantage controls for its skill/ability/save rolls. At zero HP it permits death
 save counters and healing, with other character actions blocked. The third death
 success restores 1 HP atomically in both interfaces. Players start on **Ficha**;
-GMs open **Personajes**. Select Nueva and reload the Symbiote in TaleSpire.
+GMs using Nueva open **Personajes**. Use Interfaz to choose a presentation.
 General editing, attacks/spells, rest and condition/resource management remain in Actual.
 
 The GM **Combate** panel follows TaleSpire's native turn queue, restores saved

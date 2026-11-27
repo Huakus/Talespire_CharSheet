@@ -4,10 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TaleSpire Character Sheet</title>
-    <script type="module" crossorigin src="./assets/v2-BWDzpDJB.js"></script>
+    <script id="talespire-callbacks">
+      // TaleSpire can initialize before the application module has loaded.
+      // Keep these synchronous callbacks available throughout module loading.
+      (function () {
+        var handlers = null;
+        var pending = [];
+        window.__taleSpireCallbacks = {
+          connect: function (next) {
+            handlers = next;
+            var events = pending;
+            pending = [];
+            events.forEach(function (entry) { handlers[entry[0]](entry[1]); });
+          }
+        };
+        [
+          "onStateChangeEvent", "handleRollResult", "logSymbioteEvent",
+          "onCreatureStateChange", "handleContentPackEvents", "handleSyncEvents",
+          "handleSyncClientEvents", "handleClientEvents",
+          "handlePlayerPermissionEvents", "handleChatMessage", "handleInitiativeEvents"
+        ].forEach(function (name) {
+          window[name] = function (event) {
+            if (handlers) handlers[name](event);
+            else pending.push([name, event]);
+          };
+        });
+      }());
+    </script>
+    <script type="module" crossorigin src="./assets/v2-C-iSx9aq.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rogue-builder-NMg9mQqE.js">
     <link rel="stylesheet" crossorigin href="./assets/v2-DTMuOSVM.css">
   </head>
   <body>
-    <main id="app" aria-live="polite"></main>
+    <main id="app" aria-live="polite"></main>
   </body>
 </html>

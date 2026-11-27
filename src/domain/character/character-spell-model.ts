@@ -76,6 +76,14 @@ export const SpellSlotsSchema = z.record(
   SpellSlotStateSchema,
 ).default(createDefaultSpellSlots());
 
+export const SpellcastingProfileSchema = z.object({
+  ability: SpellcastingAbilitySchema.nullable(),
+  attackBonus: z.number().int(),
+  saveDcBonus: z.number().int(),
+  slots: SpellSlotsSchema,
+}).strict();
+export type SpellcastingProfile = z.infer<typeof SpellcastingProfileSchema>;
+
 export type SpellcastingAbility = z.infer<typeof SpellcastingAbilitySchema>;
 export type SpellDefinition = z.infer<typeof SpellDefinitionSchema>;
 export type CharacterSpellV2 = z.infer<typeof CharacterSpellV2Schema>;

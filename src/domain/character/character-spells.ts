@@ -18,6 +18,8 @@ import {
   CharacterSpellV2Schema,
   SpellLevelSchema,
   SpellSlotStateSchema,
+  SpellcastingProfileSchema,
+  type SpellcastingProfile,
   type CharacterSpellV2,
 } from "./character-spell-model";
 import { prepareWizardCast, type WizardCastOptions } from "./wizard-play";
@@ -268,4 +270,11 @@ export function setSpellcastingSettings(
     ...character.spellcasting,
     ...settings,
   }, updatedAt);
+}
+
+/** Character capabilities only. Definitions, learned entries and class runtimes stay intact. */
+export function setSpellcastingProfile(input: CharacterV2, profile: SpellcastingProfile, options: SpellMutationOptions): CharacterV2 {
+  const {character, updatedAt} = prepare(input, options);
+  const parsed = SpellcastingProfileSchema.parse(profile);
+  return finish(character, {...character.spellcasting, ...parsed}, updatedAt);
 }

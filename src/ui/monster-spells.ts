@@ -3,9 +3,10 @@ import type { SpellDefinition } from "../domain/character/character-spell-model"
 import { monsterSpellcasting, monsterSpellEffect, resolveMonsterSpell } from "../domain/monsters/monster-spells";
 import { monsterDiceExpressions } from "../domain/monsters/monster-audit";
 import { editorEscape as escape } from "./gm-content-editors";
+import { renderSaveDifficulty } from "./save-difficulty";
+import { renderDamageTypes } from "./damage-types";
 
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
-const saves: Record<string, string> = { strength: "Fuerza", dexterity: "Destreza", constitution: "Constitución", intelligence: "Inteligencia", wisdom: "Sabiduría", charisma: "Carisma" };
 export function renderMonsterSpellRolls(monster: MonsterDefinition, spell: SpellDefinition, key: string | null, slotLevel: number, actor: string): string {
   const casting = monsterSpellcasting(monster), effect = monsterSpellEffect(monster, spell, key, slotLevel);
   const button = (label: string, expression: string) => `<button type="button" class="gm-roll" data-roll-name="${escape(actor)} · ${escape(spell.name)} · ${label}" data-roll-expression="${escape(expression)}">${label} <strong>${escape(expression)}</strong></button>`;
@@ -13,10 +14,10 @@ export function renderMonsterSpellRolls(monster: MonsterDefinition, spell: Spell
   const attack = spell.attackType === "attack"
     ? casting.attackBonus === null ? (missing.push("Falta el bono de ataque de conjuro del monstruo."), "") : button(effect.beams > 1 ? "Ataque por rayo" : "Ataque", `1d20${signed(casting.attackBonus)}`)
     : "";
-  const save = spell.attackType === "save" ? `<span class="gm-spell-save ${casting.saveDc === null ? "needs-initiative" : ""}">CD ${casting.saveDc ?? "pendiente"} · ${escape(saves[spell.saveAbility] ?? (spell.saveAbility || "salvación del objetivo"))}</span>` : "";
+  const save = spell.attackType === "save" ? `<span class="gm-spell-save ${casting.saveDc === null ? "needs-initiative" : ""}">${renderSaveDifficulty(spell.saveAbility, casting.saveDc)}</span>` : "";
   if (spell.attackType === "save" && casting.saveDc === null) missing.push("Falta la CD de conjuros del monstruo.");
   const extras = !spell.damageExpression ? monsterDiceExpressions(spell.description).filter(expression => !/^1d20/i.test(expression)).map(expression => button("Dados del texto", expression)).join("") : "";
-  return `<div class="gm-monster-spell-rolls">${attack}${save}${effect.expression ? button(effect.beams > 1 ? "Daño por rayo" : /heal|curaci/i.test(spell.damageType) ? "Curación" : "Daño / efecto", effect.expression) : ""}${extras}${effect.beams > 1 ? `<small>${effect.beams} rayos; tirá ataque y daño para cada uno.</small>` : ""}</div>${missing.length ? `<div class="gm-spell-missing"><p>${escape(missing.join(" "))}</p><button type="button" data-action="edit-encounter-monster">Configurar conjuración</button></div>` : ""}`;
+  return `<div class="gm-monster-spell-rolls">${attack}${save}${effect.expression ? button(effect.beams > 1 ? "Daño por rayo" : /heal|curaci/i.test(spell.damageType) ? "Curación" : "Daño / efecto", effect.expression) : ""}${effect.expression && spell.damageType ? renderDamageTypes(spell.damageType) : ""}${extras}${effect.beams > 1 ? `<small>${effect.beams} rayos; tirá ataque y daño para cada uno.</small>` : ""}</div>${missing.length ? `<div class="gm-spell-missing"><p>${escape(missing.join(" "))}</p><button type="button" data-action="edit-encounter-monster">Configurar conjuración</button></div>` : ""}`;
 }
 
 export function renderMonsterSpellCards(monster: MonsterDefinition, catalog: readonly SpellDefinition[], actor = monster.name, scope = monster.id, getLevel?: (name: string) => number | undefined): string {
