@@ -1,16 +1,20 @@
 {
-  "_browser-app-D0AIJxIL.js": {
-    "file": "assets/browser-app-D0AIJxIL.js",
+  "_browser-app-CtWznVcG.js": {
+    "file": "assets/browser-app-CtWznVcG.js",
     "name": "browser-app",
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_character-builder-CIWQVyPJ.js",
-      "_theme-CcaPurzQ.js"
+      "_character-builder-fwoFLzEI.js",
+      "_theme-BBsPTtZ5.js"
     ]
   },
-  "_character-builder-CIWQVyPJ.js": {
-    "file": "assets/character-builder-CIWQVyPJ.js",
+  "_character-builder-Dq0ZihZs.css": {
+    "file": "assets/character-builder-Dq0ZihZs.css",
+    "src": "_character-builder-Dq0ZihZs.css"
+  },
+  "_character-builder-fwoFLzEI.js": {
+    "file": "assets/character-builder-fwoFLzEI.js",
     "name": "character-builder",
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
@@ -20,25 +24,21 @@
       "assets/character-builder-Dq0ZihZs.css"
     ]
   },
-  "_character-builder-Dq0ZihZs.css": {
-    "file": "assets/character-builder-Dq0ZihZs.css",
-    "src": "_character-builder-Dq0ZihZs.css"
-  },
-  "_next-equipment-runtime-CtHaVdvs.js": {
-    "file": "assets/next-equipment-runtime-CtHaVdvs.js",
+  "_next-equipment-runtime-DCdkjoiK.js": {
+    "file": "assets/next-equipment-runtime-DCdkjoiK.js",
     "name": "next-equipment-runtime",
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_theme-CcaPurzQ.js"
+      "_theme-BBsPTtZ5.js"
     ]
   },
   "_rogue-builder-NMg9mQqE.js": {
     "file": "assets/rogue-builder-NMg9mQqE.js",
     "name": "rogue-builder"
   },
-  "_theme-CcaPurzQ.js": {
-    "file": "assets/theme-CcaPurzQ.js",
+  "_theme-BBsPTtZ5.js": {
+    "file": "assets/theme-BBsPTtZ5.js",
     "name": "theme",
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
@@ -52,12 +52,12 @@
     "isDynamicEntry": true
   },
   "src/ui/classic-views.ts": {
-    "file": "assets/classic-views-DmJlPdtX.js",
+    "file": "assets/classic-views-CKWVUoCV.js",
     "name": "classic-views",
     "src": "src/ui/classic-views.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_browser-app-D0AIJxIL.js",
+      "_browser-app-CtWznVcG.js",
       "src/ui/gm-app.ts"
     ],
     "css": [
@@ -65,47 +65,47 @@
     ]
   },
   "src/ui/gm-app.ts": {
-    "file": "assets/gm-app-OCx3RgGz.js",
+    "file": "assets/gm-app-DXi-VPV8.js",
     "name": "gm-app",
     "src": "src/ui/gm-app.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_browser-app-D0AIJxIL.js",
-      "_theme-CcaPurzQ.js"
+      "_theme-BBsPTtZ5.js",
+      "_browser-app-CtWznVcG.js"
     ]
   },
   "src/ui/next/next-views.ts": {
-    "file": "assets/next-views-CJKAzwfc.js",
+    "file": "assets/next-views-997UcR5q.js",
     "name": "next-views",
     "src": "src/ui/next/next-views.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_theme-CcaPurzQ.js",
-      "_next-equipment-runtime-CtHaVdvs.js"
+      "_theme-BBsPTtZ5.js",
+      "_next-equipment-runtime-DCdkjoiK.js"
     ],
     "dynamicImports": [
-      "_character-builder-CIWQVyPJ.js",
+      "_character-builder-fwoFLzEI.js",
       "src/ui/next/next-workspace.ts"
     ],
     "css": [
-      "assets/next-views-DaP5IY30.css"
+      "assets/next-views-Bcsvu5d-.css"
     ]
   },
   "src/ui/next/next-workspace.ts": {
-    "file": "assets/next-workspace-Bq3hzC88.js",
+    "file": "assets/next-workspace-_QoBfrsQ.js",
     "name": "next-workspace",
     "src": "src/ui/next/next-workspace.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rogue-builder-NMg9mQqE.js",
       "v2.html",
-      "_browser-app-D0AIJxIL.js",
-      "_theme-CcaPurzQ.js",
-      "_next-equipment-runtime-CtHaVdvs.js"
+      "_theme-BBsPTtZ5.js",
+      "_browser-app-CtWznVcG.js",
+      "_next-equipment-runtime-DCdkjoiK.js"
     ],
     "dynamicImports": [
       "src/ui/gm-app.ts",
@@ -113,7 +113,7 @@
     ]
   },
   "v2.html": {
-    "file": "assets/v2-B9XKwAe_.js",
+    "file": "assets/v2-CyBFUUuT.js",
     "name": "v2",
     "src": "v2.html",
     "isEntry": true,

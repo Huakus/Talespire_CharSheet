@@ -17,6 +17,7 @@ function workspace(application:CampaignApplication,runtime:BrowserAppRuntime,gm?
 export function createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime): NextApp {
   return new NextApp(root, {
     role: "player", loadCampaign: () => application.loadCampaign(),
+    pets:{application,runtime},
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application, diceRoller: runtime.diceRoller },
     workspace:workspace(application,runtime),
@@ -43,6 +44,7 @@ export function createGm(root: HTMLElement, application: EncounterApplication, r
     ...(runtime.listPreferences ? { listPreferences: runtime.listPreferences } : {}),
     ...(runtime.subscribeDiceResults?{subscribeDiceResults:runtime.subscribeDiceResults}:{}),
     ...(runtime.subscribeDiceCancellations?{subscribeDiceCancellations:runtime.subscribeDiceCancellations}:{}),
+    ...(runtime.selectMiniature?{selectMiniature:runtime.selectMiniature}:{}),
     ...(runtime.subscribeCampaignChanges?{subscribeCampaignChanges:(listener)=>runtime.subscribeCampaignChanges!(()=>{void reader.loadCampaign().then(snapshot=>{if(snapshot)listener(snapshot);});})}:{}),
     ...(runtime.loreReader?{loreReader:runtime.loreReader}:{}),
     ...(runtime.playerNotes?{playerNotes:runtime.playerNotes}:{}),
@@ -50,6 +52,7 @@ export function createGm(root: HTMLElement, application: EncounterApplication, r
   };
   return new NextApp(root, {
     role: "gm", loadCampaign: () => reader.loadCampaign(),
+    pets:{application:reader,runtime:playerRuntime},
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application: reader, diceRoller: runtime.diceRoller },
     workspace:workspace(reader,playerRuntime,{application,runtime}),

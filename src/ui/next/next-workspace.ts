@@ -1,4 +1,6 @@
 import {NextRestPanel} from './next-rest-panel';
+import {NextTraitEditor} from './next-trait-editor';
+import traitEditorStyles from './next-trait-editor.css?inline';
 import {NextEquipmentEditor} from './next-equipment-editor';
 import equipmentEditorStyles from './next-equipment-editor.css?inline';
 import {NextEquipmentRuntime,type EquipmentUpdate} from './next-equipment-runtime';
@@ -14,7 +16,7 @@ import type { CampaignApplication } from "../../application/campaign/campaign-ap
 import type { EncounterApplication } from "../../application/encounter/encounter-application";
 import type { NextWorkspace, NextWorkspaceResult, NextSpellUpdate } from "./next-workspace-contract";
 
-interface HostedView { host:HTMLElement; player?:BrowserApp; gm?:GmApp; editor?:NextSpellEditor|NextActionEditor|NextEquipmentEditor|NextRestPanel; }
+interface HostedView { host:HTMLElement; player?:BrowserApp; gm?:GmApp; editor?:NextSpellEditor|NextActionEditor|NextEquipmentEditor|NextRestPanel|NextTraitEditor; }
 let workspaceSequence=0;
 
 /** Nueva panels share commands and form bindings, without mounting the classic character UI.
@@ -51,7 +53,16 @@ export function createNextWorkspace(application:CampaignApplication,runtime:Brow
   const drain=async()=>{while(operations.size)await Promise.allSettled([...operations]);};
   const state=():NextWorkspaceResult|null=>active?.editor?.workspaceState()??active?.player?.workspaceState()??null;
   const finish=()=>{const done=resolve,result=state();resolve=null;if(dialog.open)dialog.close();if(dialog.dataset.nextInlineWorkspace!==undefined){delete dialog.dataset.nextInlineWorkspace;document.body.append(dialog);}if(active?.editor){active.editor.stop();active.host.remove();for(const [key,view] of views)if(view===active)views.delete(key);active=null;}done?.(result);};
-  const save=async()=>{await drain();if(equipmentRuntime?.pending())return false;const saved=active?.editor?await active.editor.savePendingChanges():active?.player?await active.player.savePendingChanges():active?.gm?await active.gm.savePendingChanges():true;await drain();return saved;};
+  const save=async(forInterfaceChange=false)=>{
+    await drain();if(equipmentRuntime?.pending())return false;
+    // Direct rolls also live in cached views, without opening a panel.
+    for(const entry of views.values()){
+      const view=entry.editor??entry.player??entry.gm;
+      if(view&&!await view.savePendingChanges())return false;
+      if(forInterfaceChange&&(entry.player?.canChangeInterface()===false||entry.gm?.canChangeInterface()===false))return false;
+    }
+    await drain();return true;
+  };
   const saveAndClose=async()=>{
     if(!resolve||opening||closing)return;
     closing=true;close.disabled=true;
@@ -61,17 +72,17 @@ export function createNextWorkspace(application:CampaignApplication,runtime:Brow
   dialog.addEventListener('keydown',event=>{if(event.key==='Escape'&&dialog.dataset.nextInlineWorkspace!==undefined){event.preventDefault();void saveAndClose();}});
   dialog.addEventListener('cancel',event=>{event.preventDefault();void saveAndClose();});
   dialog.addEventListener('close',()=>{if(resolve)finish();});
-  async function viewFor(gmMode:boolean,editorKind?:'spell'|'action'|'equipment'|'rest'):Promise<HostedView> {
-    const restEditor=editorKind==='rest',spellEditor=editorKind==='spell',actionEditor=editorKind==='action',equipmentEditor=editorKind==='equipment',editing=!!editorKind;
+  async function viewFor(gmMode:boolean,editorKind?:'spell'|'action'|'equipment'|'rest'|'trait'):Promise<HostedView> {
+    const traitEditor=editorKind==='trait',restEditor=editorKind==='rest',spellEditor=editorKind==='spell',actionEditor=editorKind==='action',equipmentEditor=editorKind==='equipment',editing=!!editorKind;
     const key=editing?editorKind+'-editor':gmMode?'gm':'player',cached=views.get(key);if(cached)return cached;
     const gmModules=gmMode&&gm?await Promise.all([import('../gm-app'),import('../../styles.css?inline')]):null;
     const host=document.createElement('div');body.append(host);
     const shadow=host.attachShadow({mode:'open'}),style=document.createElement('style'),root=document.createElement('main');
-    style.textContent=equipmentEditor?equipmentEditorStyles:actionEditor?actionEditorStyles:spellEditor?spellEditorStyles:gmModules?gmModules[1].default.replaceAll(':root[data-v2-theme="light"]',':host-context(html[data-v2-theme="light"])').replaceAll(':root',':host')+':host{display:block;min-width:0;color:var(--ui-text);font:14px/1.45 system-ui,sans-serif;}#app{min-height:0;padding:0;}':characterPanelStyles;root.id='app';shadow.append(style,root);
+    style.textContent=traitEditor?traitEditorStyles:equipmentEditor?equipmentEditorStyles:actionEditor?actionEditorStyles:spellEditor?spellEditorStyles:gmModules?gmModules[1].default.replaceAll(':root[data-v2-theme="light"]',':host-context(html[data-v2-theme="light"])').replaceAll(':root',':host')+':host{display:block;min-width:0;color:var(--ui-text);font:14px/1.45 system-ui,sans-serif;}#app{min-height:0;padding:0;}':characterPanelStyles;root.id='app';shadow.append(style,root);
     // The compact sheet owns character-summary responses; do not install a second responder.
     const {subscribeCharacterSummaryRequests:_query,...playerRuntime}=operationalRuntime;
     const diceRoller={roll:(request:Parameters<BrowserAppRuntime['diceRoller']['roll']>[0])=>track(runtime.diceRoller.roll(request))};
-    const view:HostedView=restEditor?{host,editor:new NextRestPanel(root,trackedApplication,playerRuntime)}:equipmentEditor?{host,editor:new NextEquipmentEditor(root,trackedApplication,playerRuntime,equipment())}:actionEditor?{host,editor:new NextActionEditor(root,trackedApplication,playerRuntime)}:spellEditor?{host,editor:new NextSpellEditor(root,trackedApplication,playerRuntime)}:gmModules&&gm?{host,gm:new gmModules[0].GmApp(root,trackedEncounter!,{...tracked(gm.runtime,mutation),diceRoller})}:{host,player:new BrowserApp(root,trackedApplication,{...playerRuntime,diceRoller,spellExecutionChanged:update=>spellListeners.forEach(listener=>listener(update)),actionExecutionChanged:update=>spellListeners.forEach(listener=>listener(update))},nextCharacterPanel)};
+    const view:HostedView=traitEditor?{host,editor:new NextTraitEditor(root,trackedApplication,playerRuntime)}:restEditor?{host,editor:new NextRestPanel(root,trackedApplication,playerRuntime)}:equipmentEditor?{host,editor:new NextEquipmentEditor(root,trackedApplication,playerRuntime,equipment())}:actionEditor?{host,editor:new NextActionEditor(root,trackedApplication,playerRuntime)}:spellEditor?{host,editor:new NextSpellEditor(root,trackedApplication,playerRuntime)}:gmModules&&gm?{host,gm:new gmModules[0].GmApp(root,trackedEncounter!,{...tracked(gm.runtime,mutation),diceRoller})}:{host,player:new BrowserApp(root,trackedApplication,{...playerRuntime,diceRoller,spellExecutionChanged:update=>spellListeners.forEach(listener=>listener(update)),actionExecutionChanged:update=>spellListeners.forEach(listener=>listener(update))},nextCharacterPanel)};
     views.set(key,view);
     try{if(!editing)await (view.player??view.gm)!.start();}catch(error){views.delete(key);view.player?.stop();view.gm?.stop();host.remove();throw error;}
     if(stopped){view.player?.stop();view.gm?.stop();view.editor?.stop();host.remove();}
@@ -107,7 +118,7 @@ export function createNextWorkspace(application:CampaignApplication,runtime:Brow
       if(!dialog.isConnected)document.body.append(dialog);
       try{
         if(equipmentRuntime?.pending(request.characterId??undefined)||request.characterId&&[...views.values()].some(view=>view.player?.workspaceHasPendingResolution(request.characterId!)))throw new Error('Terminá la resolución pendiente antes de abrir otra operación.');
-        const loading=viewFor(!!request.gm,request.purpose==='rest'?'rest':request.purpose==='edit-spells'?'spell':request.purpose==='edit-actions'?'action':request.purpose==='inventory'?'equipment':undefined);pending.add(loading);
+        const loading=viewFor(!!request.gm,request.purpose==='edit-traits'?'trait':request.purpose==='rest'?'rest':request.purpose==='edit-spells'?'spell':request.purpose==='edit-actions'?'action':request.purpose==='inventory'?'equipment':undefined);pending.add(loading);
         let view:HostedView;try{view=await loading;}finally{pending.delete(loading);}
         if(stopped)return null;
         active=view;
@@ -126,7 +137,7 @@ export function createNextWorkspace(application:CampaignApplication,runtime:Brow
         close.focus();view.player?.focusWorkspaceEntity(request.entityId);return result;
       }catch(error){if(active?.editor){active.editor.stop();active.host.remove();for(const [key,view] of views)if(view===active)views.delete(key);active=null;}throw error;}finally{opening=false;}
     },
-    savePendingChanges:save,
+    savePendingChanges:()=>save(true),
     stop(){
       stopped=true;spellListeners.clear();equipmentListeners.clear();equipmentRuntime?.stop();finish();
       for(const entry of views.values()){entry.player?.stop();entry.gm?.stop();entry.editor?.stop();entry.host.remove();}

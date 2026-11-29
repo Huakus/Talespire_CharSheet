@@ -1,4 +1,5 @@
 import {CampaignPlayerNotesPanel} from './campaign-player-notes';
+import {isPet,petDefinition,petReference} from '../domain/character/pets';
 import { monsterPassiveChecks } from "../domain/monsters/monster-checks";
 import { GmCharacterManager, type GmCharacterManagerRuntime } from "./gm-character-manager";
 import { renderMonsterSpellCards, renderMonsterSpellRolls } from "./monster-spells";
@@ -1038,6 +1039,7 @@ export class GmApp {
       }
       card.querySelector('[data-action="edit-encounter-monster"]')?.addEventListener("click", () => {
         const combatant = this.requireEncounter().combatants.find((entry) => entry.id === combatantId);
+        if(combatant?.kind==='monster'&&petReference(combatant.monsterDefinitionId)){this.message={kind:'error',text:'Editá esta mascota en la sección Mascotas de la ficha de su personaje.'};this.render();return;}
         const monster = combatant?.kind === "monster" ? this.findMonster(combatant.monsterDefinitionId) : null;
         if (monster) this.openMonsterEditor(monster);
       });
@@ -1318,6 +1320,7 @@ export class GmApp {
   }
 
   private findMonster(nameOrId: string): MonsterDefinition | null {
+    if(nameOrId.startsWith('pet:'))for(const owner of Object.values(this.snapshot?.campaign.characters??{}))for(const extra of owner.extras)if(isPet(extra)){const definition=petDefinition(owner.id,extra);if(definition.id===nameOrId)return definition;}
     const normalized = nameOrId.trim().toLocaleLowerCase();
     return this.monsterCatalog().find((monster) => monster.id.toLocaleLowerCase() === normalized || monster.name.toLocaleLowerCase() === normalized) ?? null;
   }

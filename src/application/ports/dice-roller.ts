@@ -5,6 +5,7 @@ export interface DiceRollRequest {
   name: string;
   /** Stable routing metadata, never included in the dice label. */
   characterId?: string;
+  combatantId?:string;
   correlationId?: string;
   purpose?: "initiative";
   encounterId?: string;

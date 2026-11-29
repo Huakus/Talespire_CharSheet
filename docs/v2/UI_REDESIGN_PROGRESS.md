@@ -1,6 +1,6 @@
 # Continuidad del rediseño de interfaz
 
-Actualizado: 2026-11-27.
+Actualizado: 2026-11-28.
 Leer este documento primero al continuar el rediseño. El usuario autorizó comenzar
 la implementación y pidió que las próximas interacciones conozcan el siguiente
 paso y cómo ejecutarlo. La implementación general está autorizada; respetar la
@@ -8,6 +8,203 @@ paso y cómo ejecutarlo. La implementación general está autorizada; respetar l
 aplicar nuevos cambios de presentación.
 
 ## Estado actual
+
+### Ficha de mascota compacta y coherente con la ficha principal · 2026-11-28
+
+El usuario señaló que la presentación de mascotas no respetaba la iconografía,
+el aprovechamiento del espacio ni la estructura del resto de la interfaz.
+
+- El mismo panel en Nueva y Tradicional usa ahora un selector compacto de
+  mascota, edición por icono y menú de gestión para combate, miniatura y borrado.
+  PG, CA, iniciativa directa y velocidad comparten una franja; pulsar PG abre
+  cantidad, daño, curación y temporales. Condiciones y modos quedan cerca.
+- Ficha, Acciones, Rasgos y Magia separan lectura y uso. Características y
+  salvaciones muestran los mismos iconos y modificadores que la ficha principal;
+  puntuaciones y nombres completos quedan en etiquetas accesibles y tooltips.
+  Las pestañas admiten flechas, Inicio y Fin. Las reglas se despliegan por tarjeta.
+- Ataques y magia muestran dados compactos, colores comunes de daño y salvación
+  con icono, característica y CD cuando el texto del ataque lo indica
+  explícitamente. Se conservan las reglas completas y el motor compartido de
+  conjuros, incluidos avisos, fórmulas y lanzamiento a nivel superior.
+- El editor agrupa combate y características, con reglas y opciones avanzadas
+  inicialmente plegadas. No cambia campos, comandos ni persistencia de campaña.
+  Se conservan borradores, pestaña por mascota, despliegues de lectura, cantidad
+  de PG y nivel de conjuro durante navegación/actualizaciones del panel.
+- El prototipo canónico refleja selector, franja de valores, gestión, pestañas,
+  modificadores y editor compacto; sigue siendo sintético, offline y con los
+  SVG oficiales existentes. No se añadieron nombres al sprite.
+
+Validación: **173 pruebas en 7 archivos** pasaron, incluyendo mascotas,
+aplicación, navegación, interfaz, prototipo y separación de estilos del build.
+Se añadieron tres regresiones de controles PG, teclado/dados accesibles y
+conjuros a nivel superior con CD/color de daño. Tras el último ajuste del editor
+del prototipo, sus **39/39** pruebas volvieron a pasar. TypeScript pasó.
+El build usa `npm run build:v2 -- --emptyOutDir=false`; mantiene el aviso conocido
+de chunks grandes. No se modificaron Toolset, `.localstorage/` ni la base de datos.
+No hubo revisión visual: el host de acceso al navegador está indisponible.
+La comprobación real en TaleSpire con jugador/GM sigue pendiente.
+
+Siguiente tarea: revisar esta estructura a 320/440/640 px en ambos temas y
+roles; comprobar que PG/gestión no se recorten, tooltip/teclado funcionen y
+se conserve el borrador durante actualizaciones. Continuar los pasos de combate
+y dados nativos al final del documento.
+
+### Mascotas propias con ficha y participación en combate · 2026-11-28
+
+El usuario pidió una sección para crear mascotas desde animales o monstruos,
+darles nombre, editar sus características, incorporar rasgos y usarlas en combate.
+
+- Nueva incorpora Más → Mascotas, también desde Personajes del GM. Tradicional
+  incorpora la pestaña Mascotas y monta el mismo controlador. Un compañero vivo
+  puede actuar aunque su dueño esté a 0 PG; a 0 PG propios se bloquean sus dados
+  y se conserva la curación.
+- `NextPetsPanel` permite buscar por nombre/tipo en el bestiario de la campaña,
+  elegir una base y editar una copia propia, o crear una criatura personalizada.
+  Nombre, CA, PG máximos, iniciativa, velocidades, seis características,
+  salvaciones, habilidades, defensas, sentidos, idiomas y conjuración tienen
+  controles editables. Rasgos, acciones, reacciones y acciones legendarias usan
+  el editor de entradas compartido; se pueden añadir y quitar con el tiempo.
+  Los textos y ajustes del catálogo permanecen intactos.
+- La ficha operativa incorpora PG/temporales, condiciones, pruebas, salvaciones,
+  iniciativa, dados de ataques/daño/efectos y conjuros mediante los helpers y el
+  adaptador de dados compartidos. Cada mascota conserva sus modos temporales o
+  fijados. Tirar daño no consume un modo reservado para el próximo d20. Como
+  en las criaturas del GM, los costes de conjuros/recargas descritos en reglas
+  siguen siendo asistidos; no se inventa automatización de recursos.
+- `PetApplication` mantiene la copia dentro de los extras existentes, con
+  origen en `statBlock.pet`, y un identificador de perfil propio que referencia
+  personaje y extra. Las copias antiguas del bestiario con bloque reconocido
+  también se muestran. No se cambiaron las tablas ni el esquema persistido de
+  combatientes; el perfil nunca se publica como contenido del bestiario.
+- Integrar crea una entrada de monstruo en el combate activo, sin duplicarla.
+  El GM resuelve su definición desde la copia del personaje y usa sus controles
+  normales: turno, iniciativa, PG, condiciones, defensas, acciones y magia.
+  Las modificaciones de PG/condiciones hechas desde cualquier lado se conservan
+  en la mascota, también al restaurar el estado GM y al salir del combate.
+  La miniatura puede vincularse sin apropiarse de otras fichas; si ya aparece
+  como criatura sin asociar se reutiliza su entrada. La cola y el orden nativos
+  se administran en TaleSpire, igual que para las demás criaturas.
+- Los dados de iniciativa viajan con correlación, combatiente, combate y época,
+  sin confundirse con la iniciativa del dueño. Cambiar de sección no pierde el
+  destinatario. Un resultado tardío no reemplaza una iniciativa asignada ni se
+  aplica después de cambiar/limpiar el combate. Un fallo de registro permite
+  reintentar sin volver a tirar. Aplicar interfaz espera estas operaciones;
+  los borradores inválidos o en conflicto permanecen en el panel y exigen
+  recarga explícita para descartarse.
+- El prototipo canónico muestra creación, nombre, atributos, rasgos y despliegue
+  sintéticos en la misma página offline, con iconos oficiales ya embebidos.
+
+Validación: **18 casos nuevos** entre aplicación de mascotas, interfaces y
+prototipo; incluye persistencia fragmentada, dados nativos, reintento de
+registro, miniaturas y GM. La suite completa cubrió **186 archivos y 1730
+pruebas**: 185 archivos/1729 casos pasaron en paralelo; una prueba anterior de
+las 54 combinaciones de Cazador agotó su límite de 15 segundos con cuatro
+workers. La repetición aislada de `ranger-builder.test.ts` pasó **15/15**, sin
+editar la prueba ni cambiar la configuración permanente. Pasaron TypeScript,
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check`. El test del build
+verifica que Actual y Nueva siguen precargando sus estilos por separado; el
+build conserva el aviso conocido de chunks grandes. No se modificaron datos
+de `.localstorage/`, Toolset ni la base de datos. No se comprobó esta entrega
+visualmente ni dentro de TaleSpire con dos clientes reales.
+
+Siguiente tarea concreta: verificar el flujo completo de mascotas en TaleSpire,
+con jugador y GM, ambos temas y distintos anchos. Pasos al final; continuar
+también las revisiones pendientes de rasgos, progresión e iniciativa anteriores.
+
+### Rasgos, recursos y progresión propios de Nueva · 2026-11-28
+
+El usuario pidió plegar Rasgos en el resumen e implementar estas vistas con los
+criterios ya aplicados a acciones, magia, equipo y descansos.
+
+- El resumen agrupa los rasgos en un desplegable inicialmente cerrado. Guarda
+  la elección local por rol, campaña y personaje; no modifica la ficha. Incluye
+  acceso a la lista completa y conserva el acceso a recursos frecuentes fuera
+  del desplegable.
+- Más → Rasgos y recursos y Más → Progresión abren páginas dentro de Nueva,
+  con retorno a Más y sin el selector de paneles heredado. También están
+  disponibles desde Personajes del GM y se pueden consultar con 0 PG.
+- `next-traits.ts` presenta reglas desplegables, grupo, contadores disponibles,
+  recuperación y estado del efecto. Usa los filtros comunes, con búsqueda,
+  orden de criterios y selección locales por rol/campaña, persistidos por el
+  adaptador de preferencias que usa TaleSpire. Los efectos y la recuperación
+  manual de recursos propios usan `upsertTrait`/`setTraitUsed`; gastar usos y
+  las operaciones de clase mantienen los comandos y controles compartidos.
+  Los recursos de clase se abren en su contexto, dentro de la tarjeta.
+- El editor propio `NextTraitEditor` permite crear/editar grupos y rasgos,
+  contadores, recuperación, efecto y modificadores personales. Los objetivos
+  conocidos se eligen con nombres en español; conserva valores antiguos que no
+  reconoce. Las reglas y contadores vinculados a clase son referencias de
+  lectura; sus efectos y modificadores personales siguen siendo editables.
+  Quitar contenido requiere confirmación dentro del editor. Validar, cerrar o
+  elegir otra entrada guarda por los comandos compartidos; un borrador inválido
+  permanece abierto. Los cambios remotos conservan el borrador y exigen recarga
+  explícita para descartarlo. Se liberan las suscripciones al cerrar.
+- `NextProgressionPanel` carga bajo demanda la proyección compartida del
+  historial: decisiones, beneficios, sustituciones, rasgos adquiridos/mejorados
+  o retirados, magia y aprendizaje registrado fuera del tutorial. Incorpora PX,
+  búsqueda, salto por nivel, abrir/cerrar todos y estados de carga/error/vacío.
+  No escribe la campaña ni inventa historia para fichas sin tutorial. Subir de
+  nivel usa el asistente existente y sus requisitos, sin editar el pasado.
+- Las páginas conservan lectura y foco al recibir cambios. No se sustituyeron
+  los comandos de descansos, resoluciones de dados, clases ni los valores de
+  interfaz por rol. El único prototipo canónico refleja los nuevos recorridos
+  con datos sintéticos, filtros locales y edición validada, sin nuevos iconos
+  ni dependencias de red.
+
+Validación de esta iteración: **250 pruebas en 13 archivos**, TypeScript,
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check` pasaron. Incluyen
+14 pruebas nuevas de rasgos/progresión operativos y dos recorridos nuevos del
+prototipo; también regresiones de clases/recursos, filtros locales, tutorial e
+interfaces. El build genera un chunk independiente para el historial y mantiene
+el aviso conocido de chunks grandes. La revisión visual se intentó dos veces con
+el controlador del navegador, pero devolvió `GetCursorPos failed: Acceso denegado
+(0x80070005)`; no se obtuvo captura. Tampoco se probó esta iteración dentro de
+TaleSpire ni con dos clientes reales. No se modificaron `.localstorage/`, Toolset
+ni la base de datos.
+
+Siguiente tarea: revisar estas vistas en TaleSpire con jugador y GM, en ambos
+temas y anchos de 320/440/640 px. Pasos concretos al final; permanecen pendientes
+las revisiones reales de iniciativa, notas, equipo y descansos anteriores.
+
+### Iniciativa como tirada directa de la ficha · 2026-11-28
+
+El usuario pidió tirar desde «INIC» con los controles habituales y eliminar la
+sección independiente. En Nueva ese valor era un `div`, sin acción de dado.
+
+- «INIC» es ahora un botón accesible con foco, tooltip del modificador y estado
+  deshabilitado durante el envío y con 0 PG. Mantiene el diseño compacto y
+  devuelve el foco al terminar. PG conserva acceso a curación con 0 PG.
+- Usa el comando de iniciativa compartido con Tradicional: estadística
+  proyectada, modo propio/de clase, ventaja/desventaja manual e inspiración
+  armada. También usa el helper compartido de dados por condiciones. Los modos
+  temporales se consumen tras enviar correctamente; los fijados permanecen.
+  Si falla el envío, se conservan el modo y la inspiración para reintentar.
+- Eliminados el acceso de Más, la opción del selector y el panel independiente
+  con envío manual. Se conservan las respuestas automáticas de estadísticas al
+  GM y el registro de iniciativa por personaje, combate, época y correlación.
+  Un resultado tardío mantiene su destinatario aunque se cambie de personaje;
+  no sobrescribe una iniciativa ya asignada ni se aplica a una época distinta.
+- Cambiar de interfaz comprueba también el controlador de tiradas directas
+  aunque nunca se haya abierto un panel. Espera escrituras de resultados y
+  bloquea el cambio mientras quede un dado nativo pendiente; resolverlo o
+  retirarlo de la bandeja libera la comprobación. Cerrar un panel conserva su
+  comportamiento habitual y los borradores siguen usando el guardado común.
+- El prototipo canónico ya mostraba este botón y el flujo sintético compartido.
+  Se añadió una regresión de iniciativa, inspiración y modos sin navegación;
+  no se crearon maquetas ni se añadieron iconos.
+
+Validación: TypeScript y **225 pruebas en 12 archivos** pasaron, incluyendo
+Nueva operativa, Tradicional, iniciativa/combate, entregas nativas, descansos,
+convivencia de interfaces y prototipo offline. Pasaron también
+`npm run build:v2 -- --emptyOutDir=false` y `git diff --check`. El build conserva
+los assets anteriores e informa el aviso conocido de tamaño de chunks. No se
+probó esta iteración dentro de TaleSpire ni se hizo revisión visual en navegador.
+
+Siguiente revisión: recargar el symbiote y tirar desde INIC con modos temporales,
+fijados e inspiración. Con dos clientes, comprobar la iniciativa del combatiente
+original al cambiar de personaje antes del resultado; probar retirar el dado y
+cambiar de interfaz. Pasos completos al final. Siguen pendientes las revisiones
+visuales de notas, equipo y descansos de las entregas anteriores.
 
 ### Predeterminada por rol y cambio inmediato controlado · 2026-11-27
 
@@ -2284,23 +2481,38 @@ datos ficticios para la revisión visual; está fuera del build y de Git.
 
 ## Siguiente tarea concreta
 
-Verificar la última entrega del 2026-11-23 detallada al comienzo:
+Verificar la ficha compacta y la entrega de mascotas del 2026-11-28:
 
-1. Recargar TaleSpire y revisar Equipo en Nueva: equipar/guardar, sintonizar,
-   controles pertinentes y separación de cantidad, cargas y usos.
-2. Resolver una capacidad con ataque y daño, y otra con la cruz de fallo.
-   Retirar los dados de daño después del ataque y confirmar que finalizar
-   registra el coste. Repetir el recorrido pasando de Equipo a Acciones.
-3. Administrar una curación a otra ficha y comprobar dosis y PG tras el resultado;
-   revisar última carga, recuperación por evento y efectos del objeto consumido.
-4. Abrir el editor propio: ajustar una referencia sin cambiar sus reglas,
-   añadir desde catálogo, crear un objeto propio y transferir una pila simple.
-   Comprobar contadores individuales, borradores inválidos y cambios remotos.
-5. Revisar censura del nombre en tarjeta/editor/título/búsqueda/filtros e
-   identificación por GM. Probar almacenados, vuelo, estudio y capacidades
-   especiales; ambos temas, 320/440/640 px, teclado/táctil y dos clientes.
+1. Recargar el symbiote y crear una mascota desde un animal y otra desde un
+   monstruo del bestiario. Darles nombres propios, editar CA/PG/atributos y
+   comprobar que el catálogo original no cambia. Revisar Nueva → Más → Mascotas
+   y Tradicional → Mascotas, con ambos temas y anchos de 320/440/640 px.
+   Revisar la franja PG/CA/INIC/VEL, selector, tooltips, navegación por teclado
+   y pestañas. Abrir PG, aplicar daño y confirmar que cantidad/despliegue se
+   conservan al actualizar desde el GM; comprobar que los menús no se recorten.
+2. Añadir rasgos, acciones y reacciones; guardar, navegar, cambiar de personaje
+   y recargar. Revisar las copias antiguas del bestiario, criaturas con conjuros,
+   salvaciones propias y defensas. Verificar borrador inválido, actualización
+   desde otro cliente y recarga explícita sin pérdida de texto.
+3. Integrar una mascota al combate y verificar con el GM que se resuelve como
+   criatura propia, sin duplicados. Aplicar PG/temporales/condiciones desde
+   ambos clientes, cambiar el turno y comprobar datos al salir/reentrar.
+4. Vincular una miniatura nueva y otra que ya esté en iniciativa sin asociación.
+   Conservar una sola entrada, su orden y su identidad. Cambiar de tablero o
+   retirar/reincorporar la cola nativa; comprobar que se recupera la mascota
+   correcta sin restablecer PG. Probar que no se apropia de otra ficha.
+5. Tirar ataque, daño, salvación, prueba e iniciativa con modos temporales y
+   fijados. Tirar daño antes de la prueba no debe gastar el modo d20. Dejar un
+   dado nativo pendiente, cambiar de vista y resolverlo; comprobar combatiente
+   y época originales. Probar fallo de guardado/reintento sin volver a tirar.
+   Aplicar interfaz debe esperar el resultado o retirada del dado.
+6. Probar dueño inconsciente con mascota viva, mascota a 0 PG y curación.
+   Desvincular y retirar del combate antes de eliminarla. Retomar además las
+   revisiones pendientes de rasgos, progresión, iniciativa, notas y descansos
+   con dos clientes reales.
 
-Conservar Actual por defecto y la elección local. Continuar el diseño en el
+Conservar Tradicional por defecto para GM y Nueva para jugadores, salvo elección
+local explícita por rol. Continuar el diseño en el
 único HTML canónico, con operaciones sintéticas. No editar `.localstorage/`
 ni Toolset. La recuperación de resoluciones pendientes tras recarga forzada no
 está implementada; el cierre controlado exige terminarlas antes.

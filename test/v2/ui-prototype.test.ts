@@ -16,6 +16,45 @@ function openPrototype(setup = '') {
 beforeEach(() => { browser = openPrototype(); });
 afterEach(async () => { await browser.happyDOM.abort(); vi.restoreAllMocks(); network.mockClear(); });
 
+it('previews creating and naming a pet, editing scores and traits, and deploying it into combat offline',()=>{
+  click('route:more');click('route:pets');click('pet-new');
+  const form=browser.document.querySelector<HTMLFormElement>('[data-form="pet-profile"]')!;
+  form.querySelector<HTMLInputElement>('[name="petName"]')!.value='Niebla';form.querySelector<HTMLInputElement>('[name="petAbility0"]')!.value='18';form.querySelector<HTMLTextAreaElement>('[name="petTraits"]')!.value='Lealtad: Rasgo adquirido.';
+  form.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));expect(browser.document.querySelector('.ic-main')!.textContent).toContain('Niebla');
+  const id=browser.document.querySelector<HTMLSelectElement>('[data-demo-pet-select]')!.value;
+  click('pet-tab:'+id+':traits');expect(browser.document.querySelector('.ic-main')!.textContent).toContain('Lealtad');click('pet-tab:'+id+':sheet');
+  expect(browser.document.querySelector(`[data-action="pet-check:${id}:0"]`)!.textContent).toBe('+4');
+  expect(browser.document.querySelector(`[data-action="pet-save:${id}:0"]`)!.getAttribute('aria-label')).toContain('Salvación de Fuerza');
+  const deploy=browser.document.querySelector<HTMLButtonElement>('[data-action^="pet-combat:"]')!;deploy.click();expect(browser.document.querySelector('.ic-main')!.textContent).toContain('En combate');
+  browser.document.querySelector<HTMLButtonElement>('[data-action^="pet-initiative:"]')!.click();change('#ic-review-role','gm');expect(browser.document.querySelector('.ic-main')!.textContent).toContain('Niebla');expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps a living synthetic pet usable when its owner is unconscious',async()=>{
+  await browser.happyDOM.abort();browser=openPrototype("char().hp=0;char().pets=[{id:'pet-test',name:'Niebla',source:'Lobo de ejemplo',hp:11,max:11,ac:13,scores:[12,15,12,3,12,6],traits:'Lealtad'}]");
+  click('route:more');click('route:pets');click('pet-tab:pet-test:actions');expect(browser.document.querySelector<HTMLButtonElement>('[data-action="pet-roll:pet-test"]')!.disabled).toBe(false);click('pet-damage:pet-test');expect(browser.document.querySelector('.ic-main')!.textContent).toContain('8/11 PG');click('pet-heal:pet-test');expect(browser.document.querySelector('.ic-main')!.textContent).toContain('11/11 PG');expect(network).not.toHaveBeenCalled();
+});
+
+it('previews collapsed summary traits, native resource use, recovery and an editor that preserves invalid drafts',()=>{
+  const menu=browser.document.querySelector<HTMLDetailsElement>('[data-demo-summary-traits]')!;expect(menu.open).toBe(false);menu.open=true;menu.dispatchEvent(new browser.Event('toggle'));
+  click('route:traits');expect(browser.document.querySelector('.ic-dialog')).toBeNull();
+  const use=browser.document.querySelector<HTMLButtonElement>('[data-action^="use-trait:"]')!,key=use.dataset.action!.split(':')[1]!;use.click();
+  const recover=browser.document.querySelector<HTMLButtonElement>(`[data-action="recover-trait:${key}"]`)!;expect(recover.disabled).toBe(false);recover.click();
+  click('open-trait-editor');click('editor-select-trait:new');
+  const write=(name:string,value:string)=>{const input=browser.document.querySelector<HTMLInputElement>(`.ic-dialog [name="${name}"]`)!;input.value=value;input.dispatchEvent(new browser.Event('input',{bubbles:true}));};
+  write('traitName','Recurso del amanecer');write('traitMax','1');write('traitUsed','2');
+  const save=()=>browser.document.querySelector('form[data-form="trait-profile"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));save();
+  expect(browser.document.querySelector('[role="alert"]')!.textContent).toContain('no pueden superar');expect(browser.document.querySelector<HTMLInputElement>('[name="traitName"]')!.value).toBe('Recurso del amanecer');
+  write('traitUsed','0');save();click('close');expect(browser.document.querySelector('.ic-main')!.textContent).toContain('Recurso del amanecer');
+  click('route:summary');expect(browser.document.querySelector<HTMLDetailsElement>('[data-demo-summary-traits]')!.open).toBe(true);expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('previews progression levels, filtering, jumping and disclosure without opening a legacy panel',()=>{
+  click('route:progression');expect(browser.document.querySelector('.ic-dialog')).toBeNull();expect(browser.document.querySelector('[data-demo-progress-level]')).toBeTruthy();
+  const search=browser.document.querySelector<HTMLInputElement>('[data-demo-progress-search]')!;search.value='ninguna coincidencia';search.dispatchEvent(new browser.Event('input',{bubbles:true}));expect(browser.document.querySelector<HTMLElement>('[data-demo-progress-empty]')!.hidden).toBe(false);
+  change('[data-demo-progress-jump]','1');expect(browser.document.querySelector<HTMLDetailsElement>('[data-demo-progress-level="1"]')!.open).toBe(true);
+  click('progress-collapse');expect(browser.document.querySelector('[data-demo-progress-level][open]')).toBeNull();click('progress-expand');expect(browser.document.querySelector('[data-demo-progress-level][open]')).toBeTruthy();expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
 it('reviews role defaults and independent local interface choices without changing the running app',()=>{
   const menu=()=>browser.document.querySelector('.ic-interface-menu')!;
   expect(menu().textContent).toContain('jugador: Nueva');change('[name="interface"]','classic');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');
@@ -242,6 +281,24 @@ it('changes the HP fraction and card color together while temporary HP stay sepa
 });
 
 describe("standalone redesign prototype", () => {
+  it('rolls initiative from the header with shared inspiration and temporary or locked modes, without navigating',()=>{
+    const random=vi.spyOn(browser.Math,'random').mockReturnValue(0.5);
+    expect(browser.document.querySelector('[aria-label="Tirar iniciativa"]')!.tagName).toBe('BUTTON');
+    click('roll-mode:advantage');click('roll-initiative');
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(browser.document.querySelector('[data-action="roll-mode:advantage"]')!.getAttribute('aria-pressed')).toBe('false');
+    click('show-history');expect(browser.document.querySelector('.ic-dialog')!.textContent).toContain('Iniciativa');click('close');
+    click('inspiration');click('inspiration');click('roll-mode:disadvantage');
+    browser.document.querySelector<HTMLButtonElement>('[data-roll-mode="disadvantage"] [data-action="roll-lock"]')!.click();click('roll-initiative');
+    expect(random).toHaveBeenCalledTimes(3);
+    expect(browser.document.querySelector('.ic-inspiration')!.getAttribute('data-inspiration-state')).toBe('inactive');
+    expect(browser.document.querySelector('[data-action="roll-mode:disadvantage"]')!.getAttribute('aria-pressed')).toBe('true');
+    click('roll-initiative');expect(random).toHaveBeenCalledTimes(5);
+    expect(browser.document.querySelector('.ic-skills')).toBeTruthy();
+    expect(browser.document.querySelector('.ic-dialog')).toBeNull();
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it('previews XP, the three inspiration states and a locked next-roll mode in the same canonical sheet', () => {
     expect(browser.document.querySelector('.ic-skills')!.parentElement!.textContent).not.toContain('Modificador');
     const form=browser.document.querySelector('form[data-form="experience"]')!;

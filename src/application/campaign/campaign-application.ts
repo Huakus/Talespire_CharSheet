@@ -1,4 +1,6 @@
 import { syncMonkActions } from "../../domain/character/martial-builder";
+import {PetApplication} from './pet-application';
+import {isPet,petReference} from '../../domain/character/pets';
 import { EncounterApplication } from "../encounter/encounter-application";
 import { bindGuidedEquipmentCatalog } from "../../domain/equipment/guided-equipment-catalog";
 import type { EquipmentCatalogDraft } from "../../domain/equipment/equipment-catalog";
@@ -382,7 +384,8 @@ export interface LinkCharacterMiniatureCommand extends CharacterContentCommandBa
 }
 
 export class CampaignApplication {
-  constructor(private readonly repository: CampaignRepository) {}
+  readonly pets:PetApplication;
+  constructor(private readonly repository: CampaignRepository) {this.pets=new PetApplication(repository);}
 
   loadCampaign(): Promise<CampaignSnapshot | null> {
     return this.repository.load();
@@ -509,6 +512,7 @@ export class CampaignApplication {
       if (character.revision !== command.expectedCharacterRevision) throw new Error("La hoja cambió. Revisá la versión actual antes de administrarla.");
       const campaign = structuredClone(current.campaign), now = new Date().toISOString();
       if (command.action === "delete") {
+        if(Object.values(current.campaign.encounters).some(e=>e.combatants.some(c=>c.kind==='monster'&&petReference(c.monsterDefinitionId)?.characterId===character.id)))throw new Error('Retirá las mascotas del combate antes de eliminar su personaje.');
         delete campaign.characters[character.id];
         for (const group of campaign.gm.characterGroups ?? []) {
           if (!group.characterIds.includes(character.id)) continue;
@@ -528,7 +532,7 @@ export class CampaignApplication {
       }
       if (command.action === "delete" || command.action === "unlink") {
         for (const [miniature, association] of Object.entries(campaign.gm.miniatureAssociations ?? {})) {
-          if (association.characterId === character.id) campaign.gm.miniatureAssociations![miniature] = { ...association, characterId: null, monster: null, updatedAt: now };
+          if (association.characterId === character.id||command.action==='delete'&&petReference(association.monster?.definitionId??'')?.characterId===character.id) campaign.gm.miniatureAssociations![miniature] = { ...association, characterId: null, monster: null, updatedAt: now };
         }
         for (const encounter of Object.values(campaign.encounters)) {
           let changed = false;
@@ -1527,12 +1531,14 @@ export class CampaignApplication {
   }
 
   async removeExtra(command: ExtraCommand): Promise<CampaignSnapshot> {
+    const current=await loadCampaignVersion(this.repository,command.expectedCampaignChecksum);if(current?.campaign.characters[command.characterId]?.extras.some(e=>e.id===command.extraId&&isPet(e)))return this.pets.remove(command);
     return this.applyCharacterMutation(command, (character, updatedAt) =>
       removeExtra(character, command.extraId, { expectedRevision: command.expectedCharacterRevision, updatedAt }),
     );
   }
 
   async applyExtraHitPoints(command: ApplyExtraHitPointsCommand): Promise<CampaignSnapshot> {
+    const current=await loadCampaignVersion(this.repository,command.expectedCampaignChecksum);if(current?.campaign.characters[command.characterId]?.extras.some(e=>e.id===command.extraId&&isPet(e)))return this.pets.act(command);
     return this.applyCharacterMutation(command, (character, updatedAt) =>
       applyExtraHitPoints(character, command.extraId, command.action, {
         expectedRevision: command.expectedCharacterRevision, updatedAt,
@@ -1541,6 +1547,7 @@ export class CampaignApplication {
   }
 
   async addExtraCondition(command: AddExtraConditionCommand): Promise<CampaignSnapshot> {
+    const current=await loadCampaignVersion(this.repository,command.expectedCampaignChecksum);if(current?.campaign.characters[command.characterId]?.extras.some(e=>e.id===command.extraId&&isPet(e)))return this.pets.act({...command,action:{kind:'add-condition',key:command.key,label:command.label}});
     const conditionId = await createRandomId("cnd");
     return this.applyCharacterMutation(command, (character, updatedAt) =>
       addExtraCondition(character, command.extraId, {
@@ -1554,6 +1561,7 @@ export class CampaignApplication {
   }
 
   async removeExtraCondition(command: RemoveExtraConditionCommand): Promise<CampaignSnapshot> {
+    const current=await loadCampaignVersion(this.repository,command.expectedCampaignChecksum);if(current?.campaign.characters[command.characterId]?.extras.some(e=>e.id===command.extraId&&isPet(e)))return this.pets.act({...command,action:{kind:'remove-condition',conditionId:command.conditionId}});
     return this.applyCharacterMutation(command, (character, updatedAt) =>
       removeExtraCondition(character, command.extraId, command.conditionId, {
         expectedRevision: command.expectedCharacterRevision, updatedAt,

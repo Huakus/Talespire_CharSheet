@@ -118,6 +118,7 @@ import {
 import type { CampaignMerchantTradeCommand } from "../domain/commerce/merchant-trade";
 import type { GmShop } from "../domain/gm/gm-global-content";
 import type { MonsterDefinition } from "../domain/monsters/monster-catalog";
+import {NextPetsPanel} from './next/next-pets';
 import {
   equipmentRarityLabel,
   normalizeEquipmentDefinition,
@@ -368,11 +369,12 @@ export type CharacterSheetTab =
   | "progression"
   | "notes"
   | "extras"
-  | "lore"
-  | "initiative";
+  | "pets"
+  | "lore";
 
 const characterSheetTabs: readonly { id: CharacterSheetTab; label: string; shortLabel: string }[] = [
   { id: "summary", label: "Resumen", shortLabel: "Resumen" },
+  { id: "pets", label: "Mascotas", shortLabel: "Mascotas" },
   { id: "actions", label: "Acciones", shortLabel: "Acciones" },
   { id: "spells", label: "Conjuros", shortLabel: "Conjuros" },
   { id: "inventory", label: "Inventario", shortLabel: "Equipo" },
@@ -698,6 +700,7 @@ export class BrowserApp {
   private autoSaveTimer: number | null = null;
   private characterFormDirty = false;
   private initiativeState: TaleSpireInitiativeState = { entries: [], activeTurn: null, round: null };
+  private readonly pendingInitiativeRolls = new Set<string>();
   private transportDiagnostics: TaleSpireTransportDiagnostics | null = null;
   private encounterSyncState: TaleSpireEncounterSyncState | null = null;
   private customSpells: SpellDefinition[] = [];
@@ -715,6 +718,7 @@ export class BrowserApp {
   private sheetMode: CharacterSheetMode = sheetModePreference();
   private activeSheetTab: CharacterSheetTab = sheetTabPreference();
   private readonly progressionPanel = new CharacterProgressionPanel(() => { if (this.activeSheetTab === "progression") this.render(); });
+  private readonly petPanels=new Map<string,NextPetsPanel>();
   private notifications: SessionNotification[] = [];
   private unreadImportantNotifications = 0;
   private nextNotificationId = 1;
@@ -755,11 +759,17 @@ export class BrowserApp {
     const track=(stop:(()=>void)|undefined)=>{if(stop)this.stops.push(stop);};
     this.stops.push(subscribeAppConnectionStatus(() => this.refreshConnectionIndicators()));
     if (this.runtime.subscribeCampaignChanges) this.stops.push(this.runtime.subscribeCampaignChanges(snapshot => this.handleRemoteCampaignChange(snapshot)));
-    track(this.runtime.subscribeDiceCancellations?.(key => {this.spellExecutions.cancelTray(key);this.actionExecutions.cancelTray(key);}));
+    track(this.runtime.subscribeDiceCancellations?.(key => {this.spellExecutions.cancelTray(key);this.actionExecutions.cancelTray(key);this.pendingInitiativeRolls.delete(key);}));
     const stopDice = this.runtime.subscribeDiceResults?.((result) => {
       if (result.correlationId) {void this.spellExecutions.resolve(result.correlationId, result.total);void this.actionExecutions.resolve(result.correlationId, result.total);}
-      if (result.purpose === "initiative" && result.characterId && result.encounterId && result.initiativeEpoch !== undefined && result.correlationId) {
-        void this.saveRolledInitiative(result.characterId, result.total, { encounterId: result.encounterId, epoch: result.initiativeEpoch, rollId: result.correlationId });
+      if (result.purpose === "initiative" && result.correlationId) {
+        const correlationId=result.correlationId;
+        if(result.characterId && result.encounterId && result.initiativeEpoch !== undefined){
+          void this.trackClassCommand(async()=>{
+            try{await this.saveRolledInitiative(result.characterId!,result.total,{encounterId:result.encounterId!,epoch:result.initiativeEpoch!,rollId:correlationId});}
+            finally{this.pendingInitiativeRolls.delete(correlationId);}
+          });
+        }else this.pendingInitiativeRolls.delete(correlationId);
       }
       this.appendActionLog(`${result.name}: resultado ${result.total}`, "roll", result.characterId);
       if (this.pendingMerchantChallenges.has(result.name)) {
@@ -861,13 +871,15 @@ export class BrowserApp {
   }
 
   workspaceHasPendingResolution(characterId:string):boolean{return this.spellExecutions.pending(characterId)||this.actionExecutions.pending(characterId);}
-  canChangeInterface():boolean{return !this.spellExecutions.pending()&&!this.actionExecutions.pending();}
+  canChangeInterface():boolean{return [...this.petPanels.values()].every(p=>p.canChangeInterface())&&!this.pendingInitiativeRolls.size&&!this.spellExecutions.pending()&&!this.actionExecutions.pending();}
 
   /** The same handlers used by the bound forms, awaited by Nueva's compact controls. */
   async performWorkspaceCommand(command: NextDirectCommand): Promise<NextDirectResult> {
     const character = this.snapshot?.campaign.characters[this.selectedCharacterId ?? ''];
     if (!character || character.combat.hitPoints.current <= 0) throw new Error('La acción requiere un personaje con PG.');
-    if (command.kind === 'prepare-spell') {
+    if (command.kind === 'initiative') {
+      await this.rollInitiative();
+    } else if (command.kind === 'prepare-spell') {
       const card = [...this.root.querySelectorAll<HTMLElement>('[data-spell-id]')].find(node => node.dataset.spellId === this.panelEntity);
       const control = card?.querySelector<HTMLButtonElement>('[data-spell-action="prepare"]');
       if (!control || control.disabled) throw new Error('Este conjuro requiere su lista de preparación de clase.');
@@ -997,6 +1009,8 @@ export class BrowserApp {
   }
 
   stop(): void {
+    for(const panel of this.petPanels.values())panel.stop();this.petPanels.clear();
+    this.pendingInitiativeRolls.clear();
     this.playerNotes.stop();
     this.spellExecutions.stop();
     this.actionExecutions.stop();this.actionOutcomes.clear();
@@ -1006,6 +1020,7 @@ export class BrowserApp {
   }
 
   async savePendingChanges(): Promise<boolean> {
+    for(const panel of this.petPanels.values())if(!await panel.savePendingChanges())return false;
     if(!await this.playerNotes.savePendingChanges())return false;
     await this.waitForClassCommands();
     if(this.workspaceConflict)return false;
@@ -1101,6 +1116,7 @@ export class BrowserApp {
   }
 
   private render(): void {
+    for(const panel of this.petPanels.values())panel.beforeParentRender();
     this.playerNotes.beforeParentRender();
     const focusRoot = this.root.getRootNode() as Document | ShadowRoot;
     const active = this.panelPresentation ? focusRoot.activeElement as HTMLElement | null : null;
@@ -1126,6 +1142,7 @@ export class BrowserApp {
       ? this.renderWorkspace(snapshot, selected ? localizedCharacter(selected,this.customSpells) : null)
       : `<div class="standalone-notifications">${this.renderNotificationCenter()}</div>${this.renderWelcome()}`;
     this.bindEvents();
+    const petHost=this.root.querySelector<HTMLElement>('[data-character-pets]');if(petHost&&selected&&snapshot){const key=snapshot.campaign.id+':'+selected.id;let panel=this.petPanels.get(key);if(!panel){panel=new NextPetsPanel(this.application,this.runtime,selected.id,saved=>{if(saved.campaign.id===this.snapshot?.campaign.id&&saved.campaign.revision>=this.snapshot.campaign.revision)this.handleRemoteCampaignChange(saved);});this.petPanels.set(key,panel);}panel.mount(petHost,snapshot);}
     const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     if (panelFocusSelector) this.root.querySelector<HTMLElement>(panelFocusSelector)?.focus({ preventScroll: true });
     if(this.workspaceGuardInstalled&&selected&&selected.combat.hitPoints.current<=0){
@@ -1286,10 +1303,7 @@ export class BrowserApp {
     let content: string;
     if (!character) content = this.renderCharacterManagement();
     else if (this.panelPurpose === 'currency') content = this.renderCurrencyResourceControl(character);
-    else if (this.activeSheetTab === 'initiative') {
-      content = this.renderInitiativePanel(character, projectCharacterStatistics(character))
-        || '<p>La iniciativa compartida no está disponible en esta sesión.</p>';
-    } else if (this.sheetMode === 'play' && this.activeSheetTab === 'summary') {
+    else if (this.sheetMode === 'play' && this.activeSheetTab === 'summary') {
       content = presentation.resources(character, this.panelPurpose)
         + (['rest','hp'].includes(this.panelPurpose) ? '' : [renderRoguePanel, renderBarbarianPanel, renderBardPanel, renderDruidPanel,
           renderMartialPanel, renderSorcererPanel, renderRangerPanel, renderWizardPanel,
@@ -1301,7 +1315,7 @@ export class BrowserApp {
       + (character && this.runtime.canManageCharacters ? '<button type="button" class="danger" id="delete-character">Eliminar personaje</button>' : '');
     return presentation.render({
       character, tab: this.activeSheetTab, mode: this.sheetMode, purpose: this.panelPurpose, entityId: this.panelEntity,
-      tabs: [...this.availableCharacterSheetTabs(), { id: 'initiative', label: 'Iniciativa' }], content,
+      tabs: this.availableCharacterSheetTabs(), content,
       controls: character ? this.renderManualRollModeControl(character) + this.renderInspirationButton(character) + this.renderActionHistoryControls() : '',
       management, message: this.message,
     });
@@ -1543,6 +1557,7 @@ export class BrowserApp {
     if (this.activeSheetTab === "interactions") return this.renderMerchantInteractions(character, projection);
     if (this.activeSheetTab === "traits") return this.sheetMode === "edit" ? this.renderTraits(character) : this.renderTraitsPlay(character);
     if (this.activeSheetTab === "progression") return this.progressionPanel.render(character);
+    if (this.activeSheetTab === "pets") return '<div class="character-pets" data-character-pets></div>';
     if (this.activeSheetTab === "notes") return `${this.panelPresentation?'':'<div data-player-notes></div>'}<h3>Notas del personaje</h3>${this.sheetMode === "edit" ? this.renderNotes(character) : this.renderNotesPlay(character)}`;
     if (this.activeSheetTab === "extras") return this.sheetMode === "edit" ? this.renderExtras(character) : this.renderExtrasPlay(character);
     if (this.activeSheetTab === "lore") return this.loreBrowser?.render() ?? this.renderEmptyPanel("La biblioteca de campaña requiere una conexión con Supabase.");
@@ -2459,22 +2474,6 @@ export class BrowserApp {
     </article>`).join("")}</div></section>`;
   }
 
-  private renderInitiativePanel(character: CharacterV2, projection: CharacterStatisticsProjection): string {
-    if (!this.runtime.requestInitiativeList && !this.runtime.sendInitiative && !this.runtime.sendCharacterSummary) return "";
-    const state = this.initiativeState;
-    const sync = this.encounterSyncState;
-    return `<section class="initiative-panel">
-      <div class="initiative-heading"><strong>Iniciativa compartida</strong><span>Ronda ${state.round ?? "—"}</span></div>
-      ${sync && sync.status !== "idle" ? `<p class="encounter-sync ${sync.status}">${sync.status === "synchronized" ? `Encuentro sincronizado · revisión ${sync.revision ?? "—"}` : sync.status === "requesting" ? "Solicitando encuentro…" : sync.status === "receiving" ? "Recibiendo encuentro…" : `Error de sincronización: ${escapeHtml(sync.error ?? "desconocido")}`}</p>` : ""}
-      <div class="initiative-list">${state.entries.length === 0 ? '<span class="muted">Sin lista recibida del GM</span>' : state.entries.map((entry, index) => `<span class="initiative-entry ${index === state.activeTurn ? "active" : ""} ${entry.visible ? "" : "hidden-entry"}">${escapeHtml(entry.name)}${entry.bloodied ? " · herido" : ""}</span>`).join("")}</div>
-      <div class="resource-actions">
-        ${this.runtime.requestInitiativeList ? '<button type="button" id="request-initiative-list">Solicitar lista</button>' : ""}
-        ${this.runtime.sendCharacterSummary ? '<button type="button" id="send-character-summary">Enviar estadísticas al GM</button>' : ""}
-        ${this.runtime.sendInitiative ? `<button type="button" id="roll-initiative">Tirar iniciativa (${projection.initiativeModifier >= 0 ? "+" : ""}${projection.initiativeModifier})</button><label>Resultado<input id="initiative-result" type="number" step="1"></label><button type="button" id="send-initiative">Enviar resultado</button>` : ""}
-      </div>
-    </section>`;
-  }
-
   private renderActions(character: CharacterV2): string {
     const filtered = this.actionFilter === "all"
       ? character.actions
@@ -3078,7 +3077,7 @@ export class BrowserApp {
   private bindEvents(): void {
     this.root.querySelector<HTMLSelectElement>('[data-character-panel-tab]')?.addEventListener('change',event=>{
       const select=event.currentTarget as HTMLSelectElement,tab=select.value as CharacterSheetTab;
-      if(!this.availableCharacterSheetTabs().some(candidate=>candidate.id===tab)&&tab!=='initiative')return;
+      if(!this.availableCharacterSheetTabs().some(candidate=>candidate.id===tab))return;
       void this.changeCharacterPanel(tab,this.sheetMode).then(()=>{if(select.isConnected)select.value=this.activeSheetTab;});
     });
     this.root.querySelector<HTMLButtonElement>('[data-report-issue]')?.addEventListener('click', () => {
@@ -3265,18 +3264,10 @@ export class BrowserApp {
     this.root.querySelectorAll<HTMLButtonElement>("[data-guided-level-up]").forEach(button => button.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); void this.openGuidedBuilder(true); }));
     this.root.querySelector<HTMLButtonElement>("#delete-character")
       ?.addEventListener("click", () => void this.deleteCharacter());
-    this.root.querySelector<HTMLButtonElement>("#request-initiative-list")
-      ?.addEventListener("click", () => void this.requestInitiativeList());
-    this.root.querySelector<HTMLButtonElement>("#send-character-summary")
-      ?.addEventListener("click", () => void this.sendCharacterSummary());
     this.root.querySelector<HTMLButtonElement>("#run-sync-probe")
       ?.addEventListener("click", () => void this.runSyncTransportProbe());
     this.root.querySelector<HTMLButtonElement>("#refresh-sync-peers")
       ?.addEventListener("click", () => void this.refreshSyncPeers());
-    this.root.querySelector<HTMLButtonElement>("#roll-initiative")
-      ?.addEventListener("click", () => void this.rollInitiative());
-    this.root.querySelector<HTMLButtonElement>("#send-initiative")
-      ?.addEventListener("click", () => void this.sendInitiative());
     this.root.querySelectorAll<HTMLButtonElement>("[data-resource-action]").forEach((button) => {
       button.addEventListener("click", () => void this.handleResourceAction(button.dataset.resourceAction ?? ""));
     });
@@ -4809,16 +4800,6 @@ export class BrowserApp {
     await this.refreshStorageUsage();
   }
 
-  private async requestInitiativeList(): Promise<void> {
-    try {
-      await this.runtime.requestInitiativeList?.();
-      this.message = { kind: "success", text: "Lista de iniciativa solicitada al GM." };
-    } catch (error) {
-      this.message = { kind: "error", text: formatError(error) };
-    }
-    this.render();
-  }
-
   private async runSyncTransportProbe(): Promise<void> {
     const size = Number(this.root.querySelector<HTMLSelectElement>("#sync-probe-size")?.value);
     try {
@@ -4835,20 +4816,6 @@ export class BrowserApp {
     try {
       await this.runtime.refreshSyncPeers?.();
       this.message = { kind: "success", text: "Lista de clientes de TaleSpire actualizada." };
-    } catch (error) {
-      this.message = { kind: "error", text: formatError(error) };
-    }
-    this.render();
-  }
-
-  private async sendCharacterSummary(): Promise<void> {
-    const character = this.snapshot && this.selectedCharacterId
-      ? this.snapshot.campaign.characters[this.selectedCharacterId]
-      : undefined;
-    if (!character) return;
-    try {
-      await this.runtime.sendCharacterSummary?.(character);
-      this.message = { kind: "success", text: "Estadísticas enviadas al GM." };
     } catch (error) {
       this.message = { kind: "error", text: formatError(error) };
     }
@@ -4884,7 +4851,8 @@ export class BrowserApp {
     const character = this.snapshot && this.selectedCharacterId
       ? this.snapshot.campaign.characters[this.selectedCharacterId]
       : undefined;
-    if (!character) return;
+    if (!character || character.combat.hitPoints.current<=0) return;
+    let correlationId:string|null=null,submitted=false;
     try {
       const modifier = projectCharacterStatistics(character).initiativeModifier;
       const baseMode = projectAdjustedRollMode(character, "skills", ["Initiative"], character.checks.initiative.rollMode);
@@ -4893,14 +4861,17 @@ export class BrowserApp {
       const manualMode = manualState?.mode ?? "normal";
       const combat = Object.values(this.snapshot?.campaign.encounters ?? {}).find(e => e.combatants.some(c => c.kind === "player" && c.characterId === character.id));
       const context = { rollId: globalThis.crypto.randomUUID(), ...(combat ? { encounterId: combat.id, epoch: combat.initiativeEpoch } : {}) };
+      correlationId=context.rollId;this.pendingInitiativeRolls.add(correlationId);
+      const conditions=new Set(character.combat.conditions.map(condition=>condition.key));
       const result = await this.runtime.diceRoller.roll({
         name: `Iniciativa: ${character.name}`,
         characterId: character.id,
         purpose: "initiative", correlationId: context.rollId,
         ...(combat ? { encounterId: combat.id, initiativeEpoch: combat.initiativeEpoch } : {}),
-        expressions: [`1d20${modifier >= 0 ? "+" : ""}${modifier}`],
+        expressions: [applyCheckConditionDice(`1d20${modifier >= 0 ? "+" : ""}${modifier}`,conditions)],
         mode: combineRollModes(baseMode, manualMode, useInspiration ? "advantage" : "normal"),
       });
+      submitted=result.kind==='submitted';
       const nextManualState = consumeManualRollMode(manualState);
       if (nextManualState) this.manualRollModes.set(character.id, nextManualState);
       else this.manualRollModes.delete(character.id);
@@ -4915,21 +4886,8 @@ export class BrowserApp {
       }
     } catch (error) {
       this.message = { kind: "error", text: formatError(error) };
-    }
-    this.render();
-  }
-
-  private async sendInitiative(): Promise<void> {
-    const input = this.root.querySelector<HTMLInputElement>("#initiative-result");
-    const value = Number(input?.value);
-    try {
-      if (!Number.isInteger(value)) throw new Error("Ingresá un resultado entero de iniciativa.");
-      const characterId = this.selectedCharacterId ?? undefined;
-      await this.runtime.sendInitiative?.(value, characterId);
-      this.appendActionLog(`Enviar iniciativa: ${value}`);
-      this.message = { kind: "success", text: `Iniciativa ${value} enviada al GM.` };
-    } catch (error) {
-      this.message = { kind: "error", text: formatError(error) };
+    } finally {
+      if(!submitted&&correlationId)this.pendingInitiativeRolls.delete(correlationId);
     }
     this.render();
   }

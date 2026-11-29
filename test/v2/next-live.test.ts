@@ -12,6 +12,7 @@ import { createPlayer,createGm } from '../../src/ui/next/next-views';
 import { CampaignApplication } from '../../src/application/campaign/campaign-application';
 import { EncounterApplication } from '../../src/application/encounter/encounter-application';
 import { InMemoryCampaignRepository } from '../../src/infrastructure/persistence/in-memory-campaign-repository';
+import { CombatSessionRepository, ACTIVE_COMBAT_ID } from '../../src/infrastructure/persistence/combat-session-repository';
 import { createCharacter } from '../../src/domain/character/create-character';
 import { CampaignV2Schema,type CharacterV2 } from '../../src/domain/character/character-v2';
 import { normalizeEquipmentDefinition } from '../../src/domain/equipment/equipment-catalog';
@@ -875,21 +876,97 @@ it('keeps invalid summary edits when changing section or mode and isolates class
   await s.close();
 });
 
-it('requests initiative, rolls with the temporary mode and sends the chosen result from Nueva',async()=>{
-  const request=vi.fn(async()=>{}),send=vi.fn(async()=>{}),summary=vi.fn(async()=>{});
-  const s=await fixture(()=>{},{requestInitiativeList:request,sendInitiative:send,sendCharacterSummary:summary});
+it('rolls initiative directly from Nueva with projected bonuses and the temporary mode, without a separate panel',async()=>{
+  const s=await fixture(c=>{c.abilities.dexterity=16;c.checks.initiative.bonus=2;c.combat.conditions=[{id:'cond_11111111111111111111111111111111',key:'guidance',label:'Guía',level:null,addedAt:stamp}];});
+  const roll=()=>s.root.querySelector<HTMLButtonElement>('[data-next-play="roll:initiative"]')!.click();
+  expect(s.root.querySelector('[aria-label="Tirar iniciativa"]')!.textContent).toContain('+5');
   s.root.querySelector<HTMLButtonElement>('[data-next-play="mode:advantage"]')!.click();
-  s.navigate('more');const native=await s.open('initiative');
-  native.querySelector<HTMLButtonElement>('#request-initiative-list')!.click();
-  await vi.waitFor(()=>expect(request).toHaveBeenCalledTimes(1));
-  native.querySelector<HTMLButtonElement>('#roll-initiative')!.click();
-  await vi.waitFor(()=>expect(s.roll).toHaveBeenCalledWith(expect.objectContaining({purpose:'initiative',mode:'advantage'})));
-  native.querySelector<HTMLInputElement>('#initiative-result')!.value='17';
-  native.querySelector<HTMLButtonElement>('#send-initiative')!.click();
-  await vi.waitFor(()=>expect(send).toHaveBeenCalledWith(17,id));
-  native.querySelector<HTMLButtonElement>('#send-character-summary')!.click();
-  await vi.waitFor(()=>expect(summary).toHaveBeenCalledWith(expect.objectContaining({id})));
-  await s.close();s.navigate('sheet');expect(s.root.querySelector('[data-next-play="mode:advantage"]')!.getAttribute('aria-pressed')).toBe('false');
+  roll();
+  await vi.waitFor(()=>expect(s.roll).toHaveBeenCalledWith(expect.objectContaining({characterId:id,purpose:'initiative',expressions:['1d20+5+1d4'],mode:'advantage',correlationId:expect.any(String)})));
+  await vi.waitFor(()=>expect(s.root.querySelector('[data-next-play="mode:advantage"]')!.getAttribute('aria-pressed')).toBe('false'));
+  expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(false);
+  expect(document.activeElement).toBe(s.root.querySelector('[data-next-play="roll:initiative"]'));
+  roll();await vi.waitFor(()=>expect(s.roll).toHaveBeenCalledTimes(2));
+  expect(s.roll).toHaveBeenLastCalledWith(expect.objectContaining({mode:'normal'}));
+  await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  s.navigate('more');expect(s.root.querySelector('[data-next-workspace="initiative"]')).toBeNull();
+  const native=await s.open('edit');
+  expect(native.querySelector('option[value="initiative"],.initiative-panel')).toBeNull();await s.close();
+});
+
+it('uses armed inspiration for initiative and preserves a locked mode for subsequent rolls',async()=>{
+  const s=await fixture(c=>{c.combat.inspiration=true;});
+  const click=(action:string)=>s.root.querySelector<HTMLButtonElement>(`[data-next-play="${action}"]`)!.click();
+  click('mode:disadvantage');click('lock:disadvantage');click('inspiration');click('roll:initiative');
+  await vi.waitFor(async()=>expect((await s.current()).combat.inspiration).toBe(false));
+  await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  expect(s.roll).toHaveBeenCalledWith(expect.objectContaining({purpose:'initiative',mode:'normal'}));
+  expect(s.root.querySelector('[data-next-play="mode:disadvantage"]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(s.root.querySelector('[data-next-play="lock:disadvantage"]')!.getAttribute('aria-pressed')).toBe('true');
+  click('roll:initiative');await vi.waitFor(()=>expect(s.roll).toHaveBeenCalledTimes(2));
+  expect(s.roll).toHaveBeenLastCalledWith(expect.objectContaining({mode:'disadvantage'}));
+});
+
+it('keeps modes and inspiration after a failed initiative submission and prevents repeated clicks while submitting',async()=>{
+  const s=await fixture(c=>{c.combat.inspiration=true;});
+  const click=(action:string)=>s.root.querySelector<HTMLButtonElement>(`[data-next-play="${action}"]`)!.click();
+  s.roll.mockRejectedValueOnce(new Error('Bandeja no disponible'));
+  click('mode:disadvantage');click('inspiration');click('roll:initiative');
+  await vi.waitFor(()=>expect(s.root.textContent).toContain('Bandeja no disponible'));
+  await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  expect((await s.current()).combat.inspiration).toBe(true);
+  expect(s.root.querySelector('[data-next-play="mode:disadvantage"]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(s.root.querySelector('[data-inspiration-state="armed"]')).toBeTruthy();
+  let complete!:(result:{kind:'rolled';totals:number[];summary:string})=>void;
+  s.roll.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+  click('roll:initiative');click('roll:initiative');
+  await vi.waitFor(()=>expect(s.roll).toHaveBeenCalledTimes(2));
+  expect(await s.view.savePendingChanges()).toBe(false);
+  complete({kind:'rolled',totals:[14],summary:'14'});
+  await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  expect((await s.current()).combat.inspiration).toBe(false);
+  expect(s.root.querySelector('[data-next-play="mode:disadvantage"]')!.getAttribute('aria-pressed')).toBe('false');
+  expect(s.roll).toHaveBeenCalledTimes(2);
+});
+
+it('disables the initiative die at zero hit points while keeping healing accessible',async()=>{
+  const s=await fixture(c=>{c.combat.hitPoints.current=0;});
+  const initiative=s.root.querySelector<HTMLButtonElement>('[data-next-play="roll:initiative"]')!;
+  expect(initiative.disabled).toBe(true);initiative.click();expect(s.roll).not.toHaveBeenCalled();
+  expect(s.root.querySelector<HTMLButtonElement>('[data-next-workspace="hp"]')!.disabled).toBe(false);
+});
+
+it('keeps native initiative pending across navigation and saves its matching result to the original combatant',async()=>{
+  let sequence=0;
+  const dice=new TaleSpireDiceRoller({putDiceInTray:async()=>`initiative-${++sequence}`});
+  const s=await fixture(()=>{},{diceRoller:dice,subscribeDiceResults:listener=>dice.subscribe(listener),subscribeDiceCancellations:listener=>dice.subscribeCancellations(listener)});
+  const repository=new CombatSessionRepository(s.repository),combat=new EncounterApplication(repository);
+  let state=(await repository.load())!,encounter=state.campaign.encounters[ACTIVE_COMBAT_ID]!;
+  state=await combat.synchronizeTaleSpireInitiative({encounterId:encounter.id,expectedEncounterRevision:encounter.revision,expectedCampaignChecksum:state.checksum,
+    queue:{items:[{id:'mini',name:'Lira real',kind:'creature'}],activeItemIndex:0,retainUnlisted:false}});
+  encounter=state.campaign.encounters[ACTIVE_COMBAT_ID]!;
+  await combat.associateCharacter({encounterId:encounter.id,combatantId:encounter.combatants[0]!.id,characterId:id,expectedEncounterRevision:encounter.revision,expectedCampaignChecksum:state.checksum});
+  const roll=async()=>{
+    s.root.querySelector<HTMLButtonElement>('[data-next-play="roll:initiative"]')!.click();
+    await vi.waitFor(()=>expect(sequence).toBeGreaterThan(0));
+    await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  };
+  await roll();expect(await s.view.savePendingChanges()).toBe(false);
+  await dice.handleRollEvent({kind:'rollRemoved',payload:{rollId:'initiative-1'}});
+  expect(await s.view.savePendingChanges()).toBe(true);
+  await roll();expect(sequence).toBe(2);expect(await s.view.savePendingChanges()).toBe(false);
+  const select=s.root.querySelector<HTMLSelectElement>('#character-title-select')!;
+  select.value=otherId;select.dispatchEvent(new Event('change',{bubbles:true}));
+  const result=(rollId:string,value:number)=>dice.handleRollEvent({kind:'rollResults',payload:{rollId,resultsGroups:[{result:{value}}]}});
+  await result('unrelated',99);expect(await s.view.savePendingChanges()).toBe(false);
+  const participant=async()=>(await s.repository.load())!.campaign.encounters[ACTIVE_COMBAT_ID]!.combatants.find(entry=>entry.kind==='player'&&entry.characterId===id)!;
+  expect((await participant()).initiative).toBeNull();
+  await result('initiative-2',17);
+  expect(await s.view.savePendingChanges()).toBe(true);
+  expect((await participant()).initiative).toBe(17);
+  await result('initiative-2',99);expect((await participant()).initiative).toBe(17);
+  expect(s.root.querySelector<HTMLSelectElement>('#character-title-select')!.value).toBe(otherId);
+  expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(false);
 });
 
 it('recovers wizard slots with the native class panel and shows the real progression',async()=>{
@@ -911,9 +988,9 @@ it('recovers wizard slots with the native class panel and shows the real progres
   expect(native.querySelector<HTMLButtonElement>('[data-wizard-action="arcane-recovery"]')!.disabled).toBe(true);
   expect(native.querySelector('.nr-resource-panel')!.textContent).toContain('No hay espacios gastados que recuperar');
   expect((await s.current()).traits.flatMap(group=>group.traits).find(trait=>trait.name==='Recuperación arcana')!.uses.used).toBe(1);
-  await s.close();s.navigate('more');const progression=await s.open('progression');
-  await vi.waitFor(()=>expect(progression.querySelector('[data-progression-level="1"]')).toBeTruthy());
-  expect(progression.querySelector('.sheet-hero')).toBeNull();await s.close();
+  await s.close();s.navigate('more');s.root.querySelector<HTMLButtonElement>('[data-next-workspace="progression"]')!.click();
+  await vi.waitFor(()=>expect(s.root.querySelector('[data-ng-level="1"]')).toBeTruthy());
+  expect(s.root.querySelector('.sheet-hero')).toBeNull();expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(false);
 });
 
 it('creates another real character without leaving Nueva',async()=>{

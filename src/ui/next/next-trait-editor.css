@@ -1,0 +1,5 @@
+@import './next-action-editor.css';
+.nt-editor-groups{display:flex;flex-wrap:wrap;gap:6px;align-items:end}.nt-editor-groups label{flex:1;min-width:140px}
+[data-te-list]{display:grid;gap:4px;max-height:210px;overflow:auto}.nt-editor textarea{font:inherit;color:var(--ui-text);background:var(--ui-bg-surface);border:1px solid var(--ui-border);border-radius:5px;min-height:100px;width:100%;padding:8px;resize:vertical}
+[data-te-status]{padding:8px;border-left:3px solid var(--ui-accent);background:var(--ui-bg-surface);font-size:12px}[data-te-status].error{border-color:var(--ui-danger);color:var(--ui-danger)}[data-te-reload]{justify-self:start;font-size:12px}
+[data-te-confirm]{border:1px solid var(--ui-danger);border-radius:5px;padding:8px}[data-te-reference]{opacity:.8}.nt-editor [data-te-list] .ae-row{display:flex;justify-content:space-between}

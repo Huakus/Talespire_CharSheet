@@ -11,6 +11,46 @@ Propuesta de transición: [convivencia y selector local de interfaz](UI_REDESIGN
 
 ## Objetivo y forma de trabajo
 
+Revisión de ficha de mascota · 2026-11-28: selector compacto, franja
+PG/CA/INIC/VEL, características/salvaciones con icono y modificador, y pestañas
+Ficha/Acciones/Rasgos/Magia. Gestión y reglas avanzadas se despliegan al pedirlas;
+el editor sigue la misma jerarquía. Actual y Nueva comparten panel y comandos,
+con tooltips accesibles y CSS acotado que conserva esta densidad en ambas.
+El prototipo único se alineó en el mismo archivo offline. Pasaron 173 pruebas
+en siete archivos, TypeScript y build; la revisión visual a varios anchos y
+el flujo real jugador/GM siguen pendientes. Pasos y límites en
+[continuidad](UI_REDESIGN_PROGRESS.md).
+
+Mascotas · 2026-11-28: sección compartida entre Nueva y Tradicional para copiar
+un animal/monstruo, nombrarlo, editar su ficha y añadir rasgos/acciones. Usa
+extras existentes y comandos de aplicación; no modifica el catálogo. El combate
+las identifica como criaturas propias, con PG/condiciones sincronizados, dados
+nativos y miniaturas, conservando las protecciones de borradores y operaciones
+pendientes. El prototipo único incorpora el flujo sintético. Se verificaron
+1730 casos, con repetición aislada correcta de una prueba de Explorador que
+agotó su tiempo en paralelo; TypeScript y build pasaron. Detalle y revisión
+real pendiente en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Rasgos y progresión · 2026-11-28: implementadas páginas propias en Nueva y un
+editor de grupos/rasgos con comandos compartidos y conservación de borradores.
+Rasgos del resumen es plegable, con elección local por personaje. La lista usa
+filtros y orden persistentes; los recursos de clase conservan sus operaciones
+específicas. Progresión carga el historial compartido bajo demanda, sin
+escrituras, y permite iniciar el asistente existente. El prototipo canónico
+refleja estos recorridos con datos sintéticos. Pasaron TypeScript, 250 pruebas en
+13 archivos y el build. Comprobaciones y revisión visual limitada por el
+controlador del navegador se detallan
+en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Iniciativa desde la ficha · 2026-11-28: «INIC» en Nueva ejecuta la tirada
+compartida con Tradicional, incluyendo bonos proyectados, condiciones, modos
+temporales/fijados e inspiración armada. Se eliminó la sección independiente y
+su envío manual. El cambio de interfaz comprueba las tiradas directas pendientes
+aunque su controlador no haya abierto un panel. TypeScript y 225 pruebas en 12
+archivos y el build pasaron; el prototipo canónico ya tenía el flujo sintético y
+ahora incluye su regresión. Ver [continuidad](UI_REDESIGN_PROGRESS.md) para
+límites de validación y comprobaciones pendientes dentro de TaleSpire.
+
 Predeterminada por rol · 2026-11-27: por pedido del usuario, GM inicia en
 Tradicional (Actual) y jugadores en Nueva si no hay elección explícita. El rol
 se resuelve antes de importar la vista; las preferencias locales se separan por

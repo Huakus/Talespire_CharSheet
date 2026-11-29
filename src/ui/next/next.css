@@ -1,6 +1,8 @@
 @import "../design-system/tokens.css";
 @import "../design-system/damage-types.css";
 @import "./next-recovery.css";
+@import "./next-character-pages.css";
+@import "./next-pets.css";
 
 body[data-interface-version="next"] { margin: 0; background: var(--ui-bg-canvas); color-scheme: dark; }
 html[data-v2-theme="light"] body[data-interface-version="next"] { color-scheme: light; }
@@ -387,6 +389,8 @@ html[data-v2-theme="light"] .next-interface .nc-spells { --nc-magic:#345cab; --n
 .next-interface .ns-character-sections button { padding:5px 7px; font-size:12px; }
 .next-interface button.ns-condition { min-height:36px; padding:4px; }
 .next-interface button.ns-vital { font:inherit; }
+.next-interface button.ns-vital-inic:not(:disabled) { cursor:pointer; border-color:var(--ui-border-subtle); }
+.next-interface button.ns-vital-inic:not(:disabled):hover { border-color:var(--ui-accent); background:var(--ui-bg-raised); }
 .next-workspace-dialog { box-sizing:border-box; width:min(680px,calc(100vw - 20px)); max-width:none; max-height:94dvh; padding:0; border:1px solid var(--ui-border); border-radius:8px; color:var(--ui-text); background:var(--ui-bg-canvas); }
 .next-workspace-dialog[data-workspace-kind="gm"] { width:min(1000px,calc(100vw - 20px)); }
 .next-workspace-dialog::backdrop { background:#0009; }

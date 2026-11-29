@@ -1,6 +1,7 @@
 @import "./ui/design-system/tokens.css";
 @import "./ui/design-system/primitives.css";
 @import "./ui/design-system/damage-types.css";
+@import "./ui/next/next-pets.css";
 
 :root {
   color: var(--ui-text);

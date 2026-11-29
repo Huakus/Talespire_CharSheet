@@ -1,6 +1,17 @@
 # Changelog
 
-Changes to Talespire CharSheet from **1.0.29 through 1.0.45**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+Changes to Talespire CharSheet from **1.0.29 through 1.0.46**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+
+## 1.0.46 — 2026-11-27
+
+- Expanded Nueva with operational action, spell and equipment cards, dedicated editors and shared application commands. Correlated dice results complete attacks, damage, healing and item costs, retaining results through save failures and rejecting stale or duplicate resolutions.
+- Added combinable filters, draggable sorting priorities and client-local native preference storage. Unified saving throw indicators and damage-type colors across character and GM views.
+- Integrated optional Hit Dice into short-rest preparation, with Constitution and Durable healing, and added previews before completing short or long rests. Short-rest healing, dice expenditure and recovery save together.
+- Added equipment and attunement controls to the inventory editor, compact Beber/Dar a… potion controls and privacy-preserving names for unidentified items.
+- Added shared campaign player notes in Supabase with membership RLS, Realtime updates, per-note revisions and draft retention on conflicts. Personal and private GM notes remain separate.
+- Defaulted GM clients to Tradicional and players to Nueva, with independent local choices by role and guarded Aplicar ahora switching. Existing explicit choices and emergency recovery remain available.
+- Fixed early TaleSpire initialization callbacks and native dice result/cancellation routing. Updated the offline canonical prototype, documentation and regression coverage.
+- Included the [Spanish release notes for 1.0.45 → 1.0.46](docs/v2/CHANGELOG_1.0.45_TO_1.0.46.md) and the complete dynamic module/CSS distribution for mod.io.
 
 ## 1.0.45 — 2026-11-09
 

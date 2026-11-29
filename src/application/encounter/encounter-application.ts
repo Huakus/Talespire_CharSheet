@@ -9,6 +9,7 @@ import { checksumJson } from "../../shared/hash";
 import type { JsonValue } from "../../shared/json";
 import type { CharacterSummary } from "../../domain/encounter/encounter-protocol";
 import { GmWorkspaceSchema, type GmWorkspace, type MiniatureAssociation } from "../../domain/gm/gm-workspace";
+import {isPet,petDefinition,petReference,synchronizePetCombatState} from '../../domain/character/pets';
 
 export class EncounterNotFoundError extends Error {
   constructor(readonly encounterId: string) {
@@ -106,7 +107,7 @@ export class EncounterApplication {
       gm: GmWorkspaceSchema.parse(command.workspace),
       metadata: { ...current.campaign.metadata, updatedAt },
     });
-    return this.repository.save(campaign, { kind: "checksum", checksum: current.checksum });
+    return this.repository.save(synchronizePetCombatState(campaign,updatedAt), { kind: "checksum", checksum: current.checksum });
   }
 
   async addCombatant(
@@ -367,6 +368,10 @@ export class EncounterApplication {
       .map(async (item) => {
         const creatureId = item.id.trim();
         const association = current.campaign.gm.miniatureAssociations?.[creatureId];
+        const petRef=association?.monster?petReference(association.monster.definitionId):null;
+        const petOwner=petRef?current.campaign.characters[petRef.characterId]:null;
+        const pet=petOwner?.extras.find(e=>e.id===petRef?.extraId&&isPet(e));
+        const petProfile=pet&&petOwner?petDefinition(petOwner.id,pet):null;
         const character = Object.values(current.campaign.characters).find((entry) =>
           association ? association.characterId === entry.id : entry.taleSpire?.creatureId === creatureId
         );
@@ -398,9 +403,9 @@ export class EncounterApplication {
           name: association.combatantName ?? association.monster.name,
           initiative: null,
           order: 0,
-          armorClass: association.monster.armorClass,
-          hitPoints: { current: association.monster.hitPoints, maximum: association.monster.hitPoints, temporary: 0 },
-          conditions: [],
+          armorClass: petProfile?.armorClass??association.monster.armorClass,
+          hitPoints: pet?structuredClone(pet.hitPoints):{ current: association.monster.hitPoints, maximum: association.monster.hitPoints, temporary: 0 },
+          conditions: pet?structuredClone(pet.conditions):[],
           visibleToPlayers: true,
           monsterDefinitionId: association.monster.definitionId,
         } : undefined;
@@ -556,6 +561,6 @@ export class EncounterApplication {
       gm,
       metadata: { ...current.campaign.metadata, updatedAt },
     });
-    return this.repository.save(campaign, { kind: "checksum", checksum: current.checksum });
+    return this.repository.save(synchronizePetCombatState(campaign,updatedAt), { kind: "checksum", checksum: current.checksum });
   }
 }

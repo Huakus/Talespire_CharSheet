@@ -16,6 +16,7 @@ export interface TaleSpireDiceApi {
 }
 
 export interface TaleSpireResolvedRoll {
+  combatantId?:string;
   name: string;
   total: number;
   characterId?: string;
@@ -102,6 +103,7 @@ export class TaleSpireDiceRoller implements DiceRoller {
         ...(request.encounterId ? { encounterId: request.encounterId } : {}),
         ...(request.initiativeEpoch === undefined ? {} : { initiativeEpoch: request.initiativeEpoch }),
         ...(request.characterId ? { characterId: request.characterId } : {}),
+        ...(request.combatantId?{combatantId:request.combatantId}:{}),
         ...(request.correlationId ? { correlationId: request.correlationId } : {}),
       };
       this.listeners.forEach((listener) => listener(resolved));

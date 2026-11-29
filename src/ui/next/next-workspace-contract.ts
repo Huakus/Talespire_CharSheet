@@ -15,6 +15,7 @@ export interface NextWorkspaceRequest {
   armed?: boolean;
 }
 export type NextDirectCommand =
+  | {kind:'initiative'}
   | {kind:'equipment'; command:import('./next-equipment-runtime').EquipmentCommand}
   | {kind: 'action'; resolution: SpellResolution; hitOutcome?: 'hit' | 'critical' | 'natural-20'; phaseBlade?: boolean}
   | {kind: 'trait'}

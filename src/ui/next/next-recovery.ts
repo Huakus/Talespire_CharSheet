@@ -14,17 +14,17 @@ function resourceMeter(resource: Resource): string {
   return `<span class="nr-meter" role="meter" aria-label="Usos disponibles de ${escape(resource.name)}" aria-valuemin="0" aria-valuemax="${Math.max(1,maximum)}" aria-valuenow="${available}" aria-valuetext="${available} de ${maximum} usos disponibles"><span style="width:${maximum?available/maximum*100:0}%"></span></span>`;
 }
 
-export function resourceHeader(resource: Resource): string {
+export function resourceHeader(resource: Resource, compact=false): string {
   const available=Math.max(0,resource.uses.maximum-resource.uses.used);
   const help=`${resource.name}\n${resource.uses.maximum} usos máximos registrados\n−${resource.uses.used} usos consumidos\n${resource.description}`;
-  return `<header class="nr-resource-heading"><span class="nr-glyph">${nextIcon('sparkles')}</span><div><h3>${escape(resource.name)}</h3><small>${escape(resourceRecoveryLabel(resource.uses.reset))}${available?'':' · Agotado'}</small></div><strong class="nr-count" tabindex="0" title="${escape(help)}" data-next-tip="${escape(help)}" aria-label="${available} de ${resource.uses.maximum} usos disponibles">${available}<small>/${resource.uses.maximum}</small></strong></header>${resourceMeter(resource)}`;
+  return `<header class="nr-resource-heading"><span class="nr-glyph">${nextIcon('sparkles')}</span><div>${compact?'':`<h3>${escape(resource.name)}</h3>`}<small>${escape(resourceRecoveryLabel(resource.uses.reset))}${available?'':' · Agotado'}</small></div><strong class="nr-count" tabindex="0" title="${escape(help)}" data-next-tip="${escape(help)}" aria-label="${available} de ${resource.uses.maximum} usos disponibles">${available}<small>/${resource.uses.maximum}</small></strong></header>${resourceMeter(resource)}`;
 }
 
-export function resourceRow(character: CharacterV2, resource: Resource, state: SheetInteraction): string {
+export function resourceRow(character: CharacterV2, resource: Resource, state: SheetInteraction, compact=false): string {
   const available=Math.max(0,resource.uses.maximum-resource.uses.used);
   const control=state.operational?workspaceControl(character,{...state,busy:state.busy||available===0},'resource:'+resource.id,'Usar','circle-check'):
     `<span class="ns-unavailable" tabindex="0" aria-disabled="true" data-next-tip="Usar ${escape(resource.name)} · disponible en Actual">${nextIcon('circle-check')}</span>`;
-  return `<div class="ns-resource" data-resource-state="${available?'available':'exhausted'}"><div class="nr-resource-summary">${resourceHeader(resource)}</div>${control}</div>`;
+  return `<div class="ns-resource" data-resource-state="${available?'available':'exhausted'}"><div class="nr-resource-summary">${resourceHeader(resource,compact)}</div>${control}</div>`;
 }
 
 export interface RestPresentation {

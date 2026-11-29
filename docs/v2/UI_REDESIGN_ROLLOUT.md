@@ -5,6 +5,48 @@ Estado: primera implementación autorizada y realizada el 2026-11-03. Selector
 local y Nueva con paneles operativos disponibles; validación real en TaleSpire pendiente.
 Leer [continuidad y siguiente tarea](UI_REDESIGN_PROGRESS.md) al retomar.
 
+Ficha compacta de mascota · 2026-11-28: el panel compartido presenta selector,
+valores vitales juntos, iconos/modificadores y pestañas de ficha, acciones,
+rasgos y magia. PG, condiciones y gestión usan desplegables; las reglas completas
+permanecen accesibles. Se mantienen los comandos, borradores y protección de
+dados pendientes, la elección local y las predeterminadas por rol. El prototipo
+offline refleja esta estructura. Pasaron 173 pruebas en siete archivos,
+TypeScript y build. El host del navegador está indisponible: no se comprobó
+visualmente ni con dos clientes TaleSpire. Revisar anchos, temas, tooltips y
+desplegables siguiendo [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Mascotas · 2026-11-28: disponible desde Más en Nueva y como pestaña de
+Tradicional, con el mismo panel y comandos. Las copias pertenecen al personaje;
+la edición no altera el bestiario. Se integran como criaturas en el combate
+activo y conservan PG/condiciones, iniciativa correlacionada y asociación con
+miniatura. Cambiar de interfaz conserva borradores y espera resultados nativos.
+Se mantiene la política de predeterminadas por rol y la elección local. El
+prototipo es sintético. Build y TypeScript pasaron; se verificaron 1730 casos,
+con repetición aislada correcta de la prueba de Explorador limitada por tiempo
+en paralelo. Comprobaciones y prueba real pendiente constan en
+[continuidad](UI_REDESIGN_PROGRESS.md).
+
+Rasgos, recursos y progresión · 2026-11-28: páginas nativas desde Más o
+Personajes del GM; el resumen incorpora un desplegable de rasgos con preferencia
+local por personaje. El editor propio guarda grupos, reglas personales,
+contadores y efectos mediante comandos compartidos, conservando los borradores
+inválidos o en conflicto. Las operaciones de clase mantienen su contexto.
+Progresión es de consulta, carga bajo demanda y conserva el asistente de subida
+de nivel. Actual y los valores por rol se mantienen; el prototipo sigue siendo
+sintético y offline. Pasaron TypeScript, 250 pruebas en 13 archivos y el build;
+los límites de la revisión visual y la prueba real pendiente se registran en
+[continuidad](UI_REDESIGN_PROGRESS.md).
+
+Iniciativa directa · 2026-11-28: el botón INIC de Nueva usa el comando compartido
+con Tradicional y sus controles de ventaja/desventaja, bloqueo e inspiración.
+La sección separada y el envío manual se retiraron. La resolución nativa conserva
+personaje, combate y época; Aplicar ahora comprueba también los controladores
+ocultos de tiradas directas y espera sus escrituras antes de recargar. TypeScript
+y 225 pruebas en 12 archivos pasaron, al igual que el build. El prototipo sigue
+siendo sintético y offline, con regresión del botón. Los límites y revisión real pendiente se registran
+en [continuidad](UI_REDESIGN_PROGRESS.md). Se mantienen los valores por rol y
+la elección local explícita.
+
 Política vigente · 2026-11-27: Tradicional (Actual) para GM y Nueva para jugadores
 por defecto, con rol resuelto antes de cargar la vista. Una elección explícita
 local prevalece; las preferencias se separan por rol y «Predeterminada» restaura

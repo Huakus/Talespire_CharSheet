@@ -4,6 +4,7 @@ import type { Encounter } from "../../domain/encounter/encounter-model";
 import { assertSaveExpectation, createCampaignSnapshot } from "./campaign-snapshot";
 import { mergeCampaignChanges } from "../remote/campaign-three-way-merge";
 import { CampaignRepositoryConflictError } from "../../application/ports/campaign-repository";
+import {synchronizePetCombatState} from '../../domain/character/pets';
 
 /** One reserved encounter per campaign; legacy encounters stay outside the combat view. */
 export const ACTIVE_COMBAT_ID = "enc_00000000000000000000000000000001";
@@ -59,11 +60,11 @@ export class CombatSessionRepository implements CampaignRepository {
       let saved = base;
       if (JSON.stringify(campaign.gm) !== JSON.stringify(base.campaign.gm)
         || JSON.stringify(next) !== JSON.stringify(base.campaign.encounters[ACTIVE_COMBAT_ID])) {
-        saved = await this.source.save({
+        saved = await this.source.save(synchronizePetCombatState({
           ...base.campaign, gm: campaign.gm, revision: base.campaign.revision + 1,
           encounters: { ...base.campaign.encounters, [ACTIVE_COMBAT_ID]: next },
           metadata: { ...base.campaign.metadata, updatedAt: campaign.metadata.updatedAt },
-        }, { kind: "checksum", checksum: base.checksum });
+        },campaign.metadata.updatedAt), { kind: "checksum", checksum: base.checksum });
       }
       this.session = structuredClone(saved.campaign.encounters[ACTIVE_COMBAT_ID] ?? next);
       return this.overlay(saved);
