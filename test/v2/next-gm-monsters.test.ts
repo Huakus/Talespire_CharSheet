@@ -31,7 +31,7 @@ async function fixture(extra:Partial<GmAppRuntime>={}){
 async function monsters(extra:Partial<GmAppRuntime>={}){
  const save=vi.fn(async()=>{}),remove=vi.fn(async()=>{});
  const definition=normalizeMonsterDefinition({Id:'wolf',Name:'Lobo',Type:'Bestia',Size:'Mediano',Challenge:'1/4',HP:{Value:11},AC:{Value:13},Abilities:{Str:12,Dex:15,Con:12,Int:3,Wis:12,Cha:6},Actions:[{Name:'Mordisco',Content:'Ataque: +4. 1d6+2 perforante. Salvación de Sabiduría CD 12.'}],Spells:[PHB_SPELLS['burning-hands']!.name],spellcasting:{ability:'wisdom',attackBonus:4,saveDc:12,casterLevel:3}});
- const s=await fixture({loadCustomMonsters:async()=>[definition],saveCustomMonster:save,deleteCustomMonster:remove,loadGmContent:async()=>({spells:[PHB_SPELLS['burning-hands']!],equipment:[],monsters:[],shops:[],checklist:[]}),...extra});
+ const s=await fixture({loadCustomMonsters:async()=>[definition],saveCustomMonster:save,deleteCustomMonster:remove,loadGmContent:async()=>({spells:[PHB_SPELLS['burning-hands']!],equipment:[],monsters:[],shops:[]}),...extra});
  s.navigate('monsters');await vi.waitFor(()=>expect(s.combat().querySelector('.ngm-monsters')).toBeTruthy(),{timeout:10000});
  const panel=()=>s.combat().querySelector<HTMLElement>('.ngm-monsters')!;
  const open=async(tab='checks')=>{if(!panel().querySelector<HTMLDetailsElement>('[data-ngm-profile]')!.open)panel().querySelector<HTMLElement>('[data-ngm-profile]>summary')!.click();await vi.waitFor(()=>expect(panel().querySelector('.ngm-tabs')).toBeTruthy());const button=panel().querySelector<HTMLButtonElement>(`[data-ngm-tab="${tab}"]`)!;if(button.getAttribute('aria-selected')!=='true')button.click();await vi.waitFor(()=>expect(panel().querySelector(`[data-ngm-tab="${tab}"]`)?.getAttribute('aria-selected')).toBe('true'));};
@@ -86,7 +86,7 @@ it('keeps closed cards light and builds only the selected creature section',asyn
 });
 it('applies numeric sorting, drag priorities and multi-select counts without catalog writes',async()=>{
  const make=(Name:string,Type:string,Challenge:string,hp:number)=>normalizeMonsterDefinition({Name,Type,Challenge,HP:{Value:hp},AC:{Value:12}});
- const s=await monsters({loadCustomMonsters:async()=>[make('Zorro','Bestia','1/4',8),make('Águila','Bestia','1/2',2),make('Golem','Constructo','2',50)]}),names=()=>[...s.panel().querySelectorAll('h3')].map(n=>n.textContent);
+ const s=await monsters({loadCustomMonsters:async()=>[make('Zorro','Bestia','1/4',8),make('Águila','Bestia','1/2',2),make('Golem','Constructo','2',50)]}),names=()=>[...s.panel().querySelectorAll('.na-name strong')].map(n=>n.textContent);
  expect(names()).toEqual(['Zorro','Águila','Golem']);s.click(s.panel(),'[data-filter-command="toggle"]');s.click(s.panel(),'[data-filter-command="edit"][data-filter-id="hitPoints"]');s.click(s.panel(),'[data-filter-command="direction"][data-filter-id="hitPoints"]');
  const drag=(target:HTMLElement,type:string)=>{const event=new Event(type,{bubbles:true,cancelable:true});Object.assign(event,{clientX:0,clientY:0,dataTransfer:{setData:vi.fn()}});target.dispatchEvent(event);};
  drag(s.panel().querySelector('.nf-chip[data-filter-id="hitPoints"]')!,'dragstart');drag(s.panel().querySelector('.nf-chip[data-filter-id="favorite"]')!,'drop');expect(names()).toEqual(['Golem','Zorro','Águila']);expect(s.combat().activeElement).toBe(s.panel().querySelector('.nf-chip[data-filter-id="hitPoints"]'));

@@ -9,6 +9,200 @@ aplicar nuevos cambios de presentación.
 
 ## Estado actual
 
+### Versión 1.0.49 y cambios desde 1.0.48 · 2026-12-13
+
+Se genera a pedido del usuario la siguiente entrega local, 1.0.49. El punto
+de comparación es la versión 1.0.48 en HEAD (`fbeb043`), sin repetir como nuevos
+sus cambios de rendimiento, aprendizaje, historial, comercio o mascotas.
+
+Incluye Contenido integrado del GM, estilos compactos compartidos, navegación
+por encima de la identidad, detalle de combate simplificado, herramientas
+retiradas y Nueva predeterminada para ambos roles. Se actualizan `manifest.json`,
+README, changelog y `CHANGELOG_NEXT_COMMIT.md` en inglés. El texto completo está
+en `CHANGELOG_1.0.48_TO_1.0.49.md`, incluido como `RELEASE_NOTES.md` en el ZIP.
+
+El paquete se genera con `npm run package:modio`, que compila con
+`--emptyOutDir=false --manifest`. Sólo incluye los 31 recursos del manifiesto
+actual; no incorpora compilaciones antiguas retenidas para TaleSpire. Se
+verifican 40 entradas, 124 referencias locales, igualdad byte a byte y CRC del
+ZIP, ambas interfaces, licencia, notas y canales local/público existentes.
+La huella de fuentes no cambia durante compilación y empaquetado.
+
+Validación: pasaron 1.817 pruebas V2 en 194 archivos, sin fallos. Explorador
+se ejecutó primero de forma aislada (15 pruebas); el resto pasó en conjunto
+(1.802 pruebas en 193 archivos), evitando la contención observada en la entrega
+anterior sin modificar límites en el código de pruebas. Pasaron TypeScript,
+build, `git diff --check` e integridad del ZIP. Continúa el aviso conocido de
+chunks grandes. Artefacto: `release/Talespire_CharSheet-1.0.49-modio.zip`;
+SHA256 y comprobaciones en `release-1.0.49-validation.json`.
+
+Siguiente tarea concreta: instalar/recargar 1.0.49 y revisar en TaleSpire
+Contenido, navegación, asociación/edición directa y apertura de ficha desde
+Combate, estados de consulta y una sola tarjeta expandida, a 320/440/640 px y
+ambos temas. Luego continuar Notas compartidas/privadas y Campaña/Biblioteca.
+La revisión visual en juego y con dos clientes sigue pendiente; no hay arreglo
+confirmado del tablero vacío inicial. No se toca Toolset, `.localstorage/` ni
+datos/esquema remoto. Los ZIP anteriores se conservan.
+
+### Nueva predeterminada también para GM · 2026-12-13
+
+Por indicación explícita del usuario, Nueva pasa a ser la predeterminada para
+ambos roles. Se actualizan resolución de preferencia, etiqueta del selector,
+prototipo canónico, README e instrucciones de continuidad. Se conservan las
+elecciones explícitas existentes, incluidas las antiguas, separadas por rol.
+«Predeterminada» ahora vuelve a Nueva también para GM. Recuperación a
+Tradicional, guardado de borradores y protección de operaciones pendientes
+mantienen el comportamiento existente. No se modifican preferencias del usuario
+ni datos de campaña durante el desarrollo.
+
+Validación: pasaron 77 pruebas en cuatro archivos (arranque, selector, carga de
+vistas y prototipo offline), TypeScript y build con `--emptyOutDir=false
+--manifest`, con el aviso conocido de chunks grandes. Se cubren GM/jugador sin preferencia,
+elección explícita Tradicional, valores antiguos/inválidos, restablecimiento de
+ambos roles, recuperación y guardas de borradores/dados.
+
+Siguiente tarea concreta: recargar el symbiote con GM sin elección explícita y
+comprobar que arranque Nueva; si ya hay una elección Tradicional, usar Interfaz
+→ Predeterminada → Aplicar ahora. Continuar con la revisión visual de combate
+y luego Notas compartidas/privadas del GM y Campaña/Biblioteca.
+
+### GM: selección directa y detalle de combate · 2026-12-13
+
+Se incorporan las correcciones del usuario tanto a Nueva como al prototipo
+canónico. La maqueta todavía mostraba una lista inicial y controles de
+condiciones de personaje que la aplicación ya había separado del combate.
+
+- Personajes abre directamente la ficha, con selección por el combo de nombre.
+  El prototipo agrega el submenú de ficha bajo la identidad. Combate no muestra
+  selector de personaje, tampoco en el modo de consulta sin adaptador operativo.
+- El detalle de cada participante expone asociación, edición de criatura o
+  Abrir ficha sin pasar por Gestión ni por otro desplegable de asociación.
+  Abrir ficha navega al personaje vinculado y enfoca su combo; se conserva la
+  instancia del controlador GM y los borradores de nombres/iniciativas.
+- El resumen de combate contiene identidad, CA, iniciativa y PG. Estadísticas
+  adicionales y estados se consultan al expandir. Sólo un participante queda
+  abierto; expandir otro colapsa el anterior y permite cerrar el último.
+  La expansión no cambia el turno ni el orden nativos.
+- Los personajes muestran condiciones y estadísticas de consulta, sin controles
+  de PG/condiciones. Las criaturas conservan comandos compartidos de PG y
+  estados. Se retira Defensas del combate; el catálogo de monstruos conserva
+  sus reglas completas. Las pestañas propias de acciones/magia siguen disponibles.
+- «Ensordecido activada» provenía de una notificación persistente de la maqueta,
+  no de una condición global del GM. Navegar o cambiar de personaje limpia el
+  aviso previo y conserva el historial de mensajes. Nueva también limpia sus
+  mensajes locales al cambiar de sección/personaje.
+
+Validación de esta iteración: 217 pruebas en ocho archivos, TypeScript y build
+de producción con `--emptyOutDir=false --manifest` (aviso de chunks grandes).
+Incluyen selección, navegación desde Shadow DOM, acciones visibles, consulta de
+personajes, expansión exclusiva, conservación de borradores, comandos y avisos
+anteriores; 53 casos del prototipo offline. La revisión visual
+dentro de TaleSpire sigue pendiente. No se modifica `.localstorage/`, Toolset,
+la base de datos ni el ZIP 1.0.48.
+
+Siguiente tarea concreta: recargar Nueva y la maqueta y comprobar la selección
+por combo, apertura de ficha desde combate, asociación/edición directa y el
+acordeón con personajes y criaturas, a 320/440/640 px y ambos temas. Luego
+continuar con Notas compartidas/privadas del GM y Campaña/Biblioteca.
+
+### GM: navegación, herramientas retiradas y tarjetas compartidas · 2026-12-13
+
+Por pedido del usuario, la navegación principal del GM queda por encima del
+selector del personaje. Conserva Combate, Monstruos, Personajes, Contenido y
+Notas. Se elimina Más del menú general del GM; Más del personaje y del jugador
+mantiene las secciones de ficha existentes.
+
+- Se retiran Checklist, Tablas, Viaje y salto, generador de PNJ, Referencias y
+  Google Docs de ambas interfaces, junto con sus formularios, manejadores,
+  estilos exclusivos y comandos de checklist. No se altera el catálogo de
+  monstruos, los NPC de comerciantes ni las notas privadas del GM.
+- La consulta remota excluye checklist en el servidor y el almacén descarta
+  filas antiguas defensivamente. No hay serializador ni operaciones dedicadas
+  de alta/borrado de checklist. Se conserva únicamente lectura de su formato
+  histórico y campos de tablas/documentos en el esquema de campaña para
+  mantener checksums e importación/exportación de archivos existentes.
+  No se migran ni eliminan datos guardados.
+- Contenido y Monstruos reutilizan la estructura compacta de las tarjetas del
+  jugador: identidad desplegable, icono, franja lateral, colores semánticos,
+  metadatos y controles alineados. Las dimensiones y estilos compactos se
+  extraen a una hoja compartida, también aplicada a las tarjetas de Combate
+  conservando sus controles, estados y jerarquía propios.
+- El prototipo canónico refleja el orden del menú, las herramientas retiradas
+  y las tarjetas. Su generador incorpora los estilos de tarjetas compartidos,
+  evitando mantener otra copia manual del diseño.
+
+Validación: 331 pruebas en 20 archivos, TypeScript y build de producción con
+`--emptyOutDir=false --manifest`. Incluyen navegación por encima del selector,
+comandos de catálogos/combate, borradores, filtros, formatos históricos,
+fragmentos y consulta real del SDK con transporte simulado. El prototipo pasa
+50 casos. Continúa el aviso de chunks grandes. La revisión visual quedó
+limitada por el host del navegador no disponible y la detección de interacción
+del usuario en Chrome; no se verificó el resultado visual dentro de TaleSpire.
+No se modificaron Toolset, `.localstorage/`, esquema/RLS remoto ni el ZIP 1.0.48.
+
+Siguiente tarea concreta: recargar y comprobar en TaleSpire el menú del GM por
+encima del selector y las tarjetas en 320/440/640 px, ambos temas, incluyendo
+crear/editar/clonar, preparar objetos, comerciantes y combate. La siguiente
+adaptación es Notas compartidas/privadas del GM, seguida de Campaña/Biblioteca.
+Las herramientas retiradas quedan fuera del plan. No exponer notas privadas a
+jugadores; mantener comandos compartidos, borradores y dados pendientes.
+
+### GM: Contenido integrado en Nueva · 2026-12-13
+
+El usuario pidió continuar la adaptación del GM. Esta iteración cubre
+Contenido: Conjuros, Objetos y Comerciantes. Se monta directamente en el área
+principal, al igual que Combate y Monstruos, sin abrir los controles generales
+en un diálogo. Se mantiene una sola instancia de `GmApp` al navegar.
+
+- Nuevo presentador opcional `NextGmContent`, conectado a `GmToolsPanel`:
+  conserva los editores completos y los comandos compartidos para crear,
+  editar, clonar, marcar favoritos, preparar objetos y confirmar eliminaciones.
+  Tradicional mantiene su presentación. No se cambian reglas ni persistencia.
+- Tres listas con buscador, filtros combinables, cantidades `disponibles (total)`
+  y prioridades/direcciones con los mismos componentes de Nueva. Preferencias
+  por campaña y catálogo en el adaptador local; guardado agrupado y flush al
+  cerrar/aplicar interfaz. No hay lecturas de campaña ni escrituras de contenido
+  al buscar/filtrar. Se comparten estilos con las listas existentes.
+- Tarjetas compactas con identidad, resumen pertinente, favorito y acciones
+  por icono con texto accesible. Las reglas se construyen sólo al desplegar
+  la tarjeta. Se conservan despliegues durante filtros, sin mostrar acciones
+  de escritura para versiones antiguas de conjuros conservadas por fichas.
+- Los cambios locales sustituyen sólo resultados, cantidades y controles del
+  filtro; mantienen conectado el mismo buscador y la preparación de objetos.
+  Los botones nuevos reciben sólo sus enlaces compartidos, sin duplicar los
+  listeners de formularios o preparación. Se conserva scroll del criterio.
+- Los borradores fallidos/invalidos y de preparación de objetos se conservan.
+  Cambiar de catálogo con borrador pide guardarlo o cancelarlo y mantiene los
+  campos; cambiar de interfaz sigue protegiendo borradores y dados pendientes.
+  Se añadió captura/restauración de los campos crudos de preparación, también
+  ante renders generales. El GM conserva las seis opciones activas del comerciante.
+- El prototipo canónico offline incluye las mismas listas, filtros, favoritos
+  y edición en la página con protección del borrador. Se regeneraron sus
+  helpers/estilos compartidos, conservando los SVG existentes.
+
+Validación: pasaron 297 pruebas en 17 archivos: catálogos GM, combate,
+monstruos, editores compartidos, preparación de objetos, estado visual/estilos,
+arranque y cambio de interfaz, jugadores, comercio, mascotas, rasgos y prototipo.
+Se revalidaron después las ocho pruebas de Contenido. Incluyen filtro sin lectura
+ni escritura de campaña, mismo buscador/foco/selección, cantidades cruzadas,
+preferencias separadas, reglas construidas al desplegar, comandos sin listeners
+duplicados, reintentos, borradores y confirmación de borrado. El prototipo tiene
+49 casos, dos nuevos de catálogo/edición inline. Pasaron TypeScript y
+`git diff --check` y el build con `--emptyOutDir=false --manifest`, que conserva
+el aviso de chunks grandes. La revisión visual en TaleSpire y con dos clientes
+reales sigue pendiente. No se modificaron Toolset, `.localstorage/`, tablas,
+políticas ni el paquete publicado 1.0.48.
+
+Siguiente tarea concreta: comprobar Contenido en TaleSpire en 320/440/640 px y
+ambos temas: crear/editar/clonar cada tipo, marcar favorito, eliminar con
+confirmación, combinar filtros y volver a un borrador tras una actualización.
+Verificar la preparación de objetos y el inventario del NPC de un comerciante.
+La siguiente adaptación GM es Notas: mantener separadas notas compartidas de
+campaña y notas privadas del GM en una vista propia; continuar luego con
+Campaña/Biblioteca. Las herramientas se retiraron en la iteración posterior.
+No exponer notas privadas a jugadores.
+
+
 ### Versión 1.0.48 y changelog completo · 2026-12-13
 
 A pedido del usuario se prepara la siguiente versión local, 1.0.48, con todos

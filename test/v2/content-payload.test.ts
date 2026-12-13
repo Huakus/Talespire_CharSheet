@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   CampaignContentPayloadSchema,
   parseCampaignContentPayload,
-  serializeChecklistContentPayload,
   serializeEquipmentContentPayload,
   serializeMonsterContentPayload,
   serializeShopContentPayload,
@@ -64,9 +63,9 @@ describe("canonical campaign content payloads", () => {
       tags: ["favorito"],
       inventory: [],
     });
-    const checklist = serializeChecklistContentPayload({ id: "chk_1", text: "Preparar encuentro", checked: false });
+    const checklist = {schemaVersion:1,language:"es",kind:"checklist",id:"chk_1",text:"Archived task",checked:false};
 
-    for (const payload of [equipment, monster, shop, checklist]) {
+    for (const payload of [equipment, monster, shop]) {
       expect(payload).toMatchObject({ schemaVersion: 1, language: "es" });
       expect(payload).not.toHaveProperty("catalog");
       expect(CampaignContentPayloadSchema.parse(payload)).toEqual(payload);
@@ -75,7 +74,7 @@ describe("canonical campaign content payloads", () => {
     expect(shop).not.toHaveProperty("inventory");
     expect(monster).toMatchObject({ armorClass: 16, hitPoints: 30, inventory: [] });
     expect(equipment).toMatchObject({ category: "weapon", weapon: { damageExpression: "1d4", damageType: "piercing" } });
-    expect(checklist).toMatchObject({ kind: "checklist", checked: false });
+    expect(parseCampaignContentPayload("checklist",checklist)).toEqual(checklist); // Archived rows remain readable.
   });
 
   it("validates versioned payloads strictly but leaves legacy payloads to their adapters", () => {

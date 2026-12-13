@@ -43,11 +43,13 @@ git add -f -- @releaseAssets
 git add -- dist-v2/v2.html dist-v2/.vite/manifest.json dist-v2/third-party
 ```
 
-The consolidated release notes are in
+The latest release notes are in
+[Changelog 1.0.48 → 1.0.49](docs/v2/CHANGELOG_1.0.48_TO_1.0.49.md).
+The earlier consolidated notes remain in
 [Changelog 1.0.46 → 1.0.48](docs/v2/CHANGELOG_1.0.46_TO_1.0.48.md).
 
-The **Interfaz** control defaults to **Tradicional (Actual)** for GMs and **Nueva**
-for players. Choices are local and stored separately for each role. Existing
+The **Interfaz** control defaults to **Nueva** for GMs and players.
+Choices are local and stored separately for each role. Existing
 explicit choices are respected; select **Predeterminada** to restore the role's
 default. Select a version and press **Aplicar ahora** to save pending changes and
 reload; unfinished operations or unsaved manual editors block the switch.

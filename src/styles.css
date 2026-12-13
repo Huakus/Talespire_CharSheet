@@ -81,13 +81,13 @@ button { cursor: pointer; }
 .gm-section-nav { display: grid; grid-template-columns: repeat(var(--gm-section-count, 4), minmax(0, 1fr)); gap: 4px; }
 .gm-section-nav button { min-width: 0; padding: 6px; color: var(--ui-text-secondary); background: var(--ui-bg-surface); border: 1px solid var(--ui-border-subtle); border-radius: 5px; font-size: .75rem; font-weight: 800; }
 .gm-section-nav button.active { color: var(--ui-on-accent); background: var(--character-color); border-color: var(--character-color); }
-.gm-tools-grid, .gm-notes { display: grid; gap: 7px; }
+.gm-notes { display: grid; gap: 7px; }
 .gm-tool-card { padding: 7px; background: #151b14; border: 1px solid var(--ui-border-subtle); border-radius: 7px; }
 .gm-tool-card > summary { color: var(--character-color); cursor: pointer; font: 700 .86rem Georgia, serif; }
 .gm-tool-card > summary small { margin-left: 4px; color: var(--ui-text-muted); font: 700 .65rem system-ui, sans-serif; }
 .gm-content-selector { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; margin: 7px 0; }
 .gm-editor-form { display: grid; gap: 6px; margin-top: 7px; }
-.gm-editor-form > label, .gm-form-grid label, .gm-calculators label { display: grid; gap: 2px; color: var(--ui-text-secondary); font-size: .7rem; }
+.gm-editor-form > label, .gm-form-grid label { display: grid; gap: 2px; color: var(--ui-text-secondary); font-size: .7rem; }
 .gm-editor-form textarea { min-height: 62px; resize: vertical; }
 .gm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 5px; }
 .gm-check-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--ui-text-secondary); font-size: .72rem; }
@@ -97,32 +97,12 @@ button { cursor: pointer; }
 .gm-note-card textarea { min-height: 80px; resize: vertical; }
 .gm-note-card > div, .gm-group-actions { display: flex; justify-content: end; gap: 4px; }
 .gm-group-actions { margin-top: 5px; }
-.gm-checklist { display: grid; gap: 3px; margin-top: 7px; }
-.gm-checklist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 4px 5px; background: var(--ui-bg-sunken); border-radius: 4px; font-size: .72rem; }
-.gm-checklist label.done span { color: #748070; text-decoration: line-through; }
-.gm-checklist button { padding: 0 5px; }
-.gm-random-tables { display: grid; gap: 4px; margin-top: 6px; }
-.gm-table-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; padding: 5px; background: var(--ui-bg-sunken); border-radius: 4px; }
-.gm-table-editor input, .gm-table-editor textarea { grid-column: 1 / -1; }
-.gm-table-editor textarea { min-height: 52px; resize: vertical; }
-.gm-random-tables small { color: var(--ui-text-muted); font-size: .65rem; }
-.gm-calculators { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
-.gm-calculators form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 6px; background: var(--ui-bg-sunken); border-radius: 5px; }
-.gm-calculators output { grid-column: 1 / -1; min-height: 22px; color: var(--character-color); font-size: .72rem; }
-.gm-npc-generator { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, auto) auto; align-items: end; gap: 5px; margin-top: 7px; }
-.gm-npc-generator output { grid-column: 1 / -1; min-height: 24px; color: var(--character-color); font-size: .72rem; line-height: 1.4; }
-.gm-reference { color: #b7c1b2; font-size: .74rem; line-height: 1.4; }
-.gm-doc-link { margin: 6px 0; font-size: .72rem; }
-.gm-doc-link a { color: var(--character-color); }
-.gm-doc-frame { width: 100%; height: min(55vh, 480px); background: white; border: 1px solid var(--ui-border-subtle); border-radius: 5px; }
 
 @media (max-width: 560px) {
   .gm-header { align-items: stretch; flex-direction: column; }
   .gm-combatant { grid-template-columns: minmax(95px, 1fr) auto auto; }
   .gm-kind { display: none; }
   .gm-monster-abilities { grid-template-columns: repeat(3, 1fr); }
-  .gm-calculators { grid-template-columns: 1fr; }
-  .gm-calculators form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #app { max-width: 1180px; margin: 0 auto; padding: 28px; }
 
@@ -1508,14 +1488,14 @@ select[data-cast-slot-level] { overflow-y: auto !important; scrollbar-gutter: au
 .gm-subsection-nav button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gm-subsection-nav button.active { color: var(--ui-on-accent) !important; background: var(--character-color) !important; border-color: var(--character-color) !important; }
 .gm-subsection-nav button.active strong { color: var(--ui-on-accent); }
-.gm-editor-surface, .gm-tool-surface, .gm-notes > .gm-tool-card {
+.gm-editor-surface, .gm-notes > .gm-tool-card {
   min-width: 0;
   padding: 8px;
   background: var(--ui-bg-surface);
   border: 1px solid var(--ui-border-subtle);
   border-radius: 6px;
 }
-.gm-tools-grid, .gm-notes { gap: 6px; }
+.gm-notes { gap: 6px; }
 .gm-content-selector { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 4px; margin: 0 0 7px; }
 .gm-content-selector select { width: 100%; padding: 4px 6px; color: var(--character-color); background: var(--ui-bg-sunken); border-left: 3px solid var(--character-color); font-family: Georgia, serif; font-size: .78rem; font-weight: 800; }
 .gm-content-selector button { min-width: 58px; }
@@ -1589,7 +1569,7 @@ select[data-cast-slot-level] { overflow-y: auto !important; scrollbar-gutter: au
 .gm-editor-surface fieldset { margin: 0; padding: 5px 6px; }
 .gm-editor-surface legend { font-size: .68rem; }
 .gm-form-grid, .gm-monster-core-fields, .gm-monster-list-fields { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 4px; }
-.gm-form-grid label, .gm-custom-monster-form label, .gm-editor-form > label, .gm-calculators label { gap: 2px; color: var(--ui-text-secondary); font-size: .68rem; }
+.gm-form-grid label, .gm-custom-monster-form label, .gm-editor-form > label { gap: 2px; color: var(--ui-text-secondary); font-size: .68rem; }
 .gm-form-grid input, .gm-form-grid select, .gm-custom-monster-form input, .gm-editor-form input, .gm-editor-form select { width: 100%; }
 .gm-editor-surface :is(input, select) { min-height: 27px; padding: 3px 5px; font-size: .69rem; }
 .gm-editor-form textarea, .gm-custom-monster-form textarea { min-height: 46px; padding: 5px; font-size: .69rem; }
@@ -1656,13 +1636,6 @@ select[data-cast-slot-level] { overflow-y: auto !important; scrollbar-gutter: au
 .gm-group-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; margin: 0; padding: 6px; border-top: 1px solid var(--ui-border-subtle); }
 .gm-note-grid { margin: 0; padding: 0 6px 6px; }
 .gm-note-card { padding: 6px; background: var(--ui-bg-sunken); border-radius: 4px; }
-.gm-checklist { margin-top: 6px; }
-.gm-checklist label, .gm-table-editor, .gm-calculators form { background: var(--ui-bg-sunken); border: 1px solid var(--ui-border-subtle); }
-.gm-create-table { padding-bottom: 7px; border-bottom: 1px solid var(--ui-border-subtle); }
-.gm-calculators { margin: 0; }
-.gm-npc-generator { margin: 0; }
-.gm-reference p { margin: 0 0 6px; }
-.gm-reference p:last-child { margin-bottom: 0; }
 .gm-monster-view .gm-abilities { margin: 0; padding: 5px; background: var(--ui-bg-surface); border-radius: 4px; }
 .gm-monster-view-section { display: grid; gap: 3px; padding-top: 5px; border-top: 1px solid var(--ui-border-subtle); }
 .gm-monster-view-section > strong { color: var(--character-color); }

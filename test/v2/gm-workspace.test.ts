@@ -32,7 +32,7 @@ describe("GM workspace", () => {
     const wizard = normalizeSpellDefinition({ name: "Secreto arcano", level: 1, classes: ["wizard", "sorcerer"] });
     const cleric = normalizeSpellDefinition({ name: "Plegaria", level: 1, classes: ["cleric"] });
     const panel = new GmToolsPanel({} as HTMLElement, {
-      loadGmContent: async () => ({ spells: [wizard, cleric], equipment: [], monsters: [], shops: [], checklist: [] }),
+      loadGmContent: async () => ({ spells: [wizard, cleric], equipment: [], monsters: [], shops: [] }),
     }, () => undefined, () => undefined, () => undefined);
     await panel.load();
     const workspace = { noteGroups: [], randomTables: [], googleDocsUrl: "" };
@@ -56,7 +56,7 @@ describe("GM workspace", () => {
     const merchant = normalizeMonsterDefinition({ Id: "npc_mercado", Name: "Mercader" });
     const shop: GmShop = { name: "Mercado de la plaza", npcId: merchant.id, categories: {} };
     const panel = new GmToolsPanel({} as HTMLElement, {
-      loadGmContent: async () => ({ spells: [spell, openSpell], equipment: [equipment], monsters: [merchant], shops: [shop], checklist: [] }),
+      loadGmContent: async () => ({ spells: [spell, openSpell], equipment: [equipment], monsters: [merchant], shops: [shop] }),
     }, () => undefined, () => undefined, () => undefined);
     await panel.load();
     const workspace = { noteGroups: [], randomTables: [], googleDocsUrl: "" };
@@ -219,17 +219,6 @@ describe("GM workspace", () => {
     (panel as unknown as { pendingDeleteContent: { section: "shop"; key: string } }).pendingDeleteContent = { section: "shop", key: "Mercado" };
     expect(panel.render("content", workspace, "shop")).toContain("Confirmar eliminación");
     expect(panel.render("notes", workspace)).toContain("Nuevo grupo de notas");
-    const tools = panel.render("tools", workspace);
-    expect(tools).toContain("Checklist");
-    expect(tools).toContain("Tablas");
-    expect(tools).toContain("Viaje y salto");
-    expect(tools).toContain('data-gm-tool="npc"');
-    expect(tools).toContain("Google Docs");
-    expect(tools).toContain('data-gm-tool="checklist" class="active"');
-    expect(tools).not.toContain('data-gm-add="table"');
-    (panel as unknown as { activeTool: string }).activeTool = "tables";
-    expect(panel.render("tools", workspace)).toContain('data-gm-add="table"');
-
     const editable = panel as unknown as {
       editingContent: "shop";
       contentTemplate: { section: "shop"; value: GmShop };

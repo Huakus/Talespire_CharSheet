@@ -31,7 +31,7 @@ it('mounts operational combat directly and preserves native order with one GM co
  const s=await fixture();expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open??false).toBe(false);expect(s.root.querySelector('#character-title-select')).toBeNull();expect(s.subscribe).toHaveBeenCalledOnce();
  expect(s.cards().map(c=>c.querySelector('.ngc-name-line>strong')!.textContent)).toEqual(['Goblin','Delerion','Sin combatiente asociado']);
  const card=s.monsterCard();card.querySelector<HTMLElement>(':scope>summary')!.click();expect(s.monsterCard().open).toBe(true);s.navigate('characters');s.navigate('combat');await vi.waitFor(()=>expect(s.combat().querySelector('.ngc-actor[open]')).toBeTruthy());expect(s.subscribe).toHaveBeenCalledOnce();
- s.navigate('content');s.root.querySelector<HTMLButtonElement>('[data-next-workspace="gm"]')!.click();await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(true));expect(s.subscribe).toHaveBeenCalledOnce();document.querySelector<HTMLButtonElement>('[data-next-close-workspace]')!.click();await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(false));
+ s.navigate('content');await vi.waitFor(()=>expect(s.combat().querySelector('.ngt-content')).toBeTruthy());expect(s.subscribe).toHaveBeenCalledOnce();expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open??false).toBe(false);
  s.navigate('combat');await vi.waitFor(()=>expect(s.combat().querySelectorAll('.ngc-actor')).toHaveLength(3));s.view.stop();expect(s.stopped).toHaveBeenCalledOnce();
 });
 it('uses shared HP and condition commands and retains the entered amount after saving',async()=>{
@@ -49,7 +49,7 @@ it('rolls accessible checks and actions with the selected mode and retains highe
  s.click(s.monsterCard(),'[data-ngc-tab="spells"]');const level=s.monsterCard().querySelector<HTMLSelectElement>('[data-monster-spell-level]')!;level.value='2';level.dispatchEvent(new Event('change',{bubbles:true}));s.click(s.monsterCard(),'[data-ngc-tab="state"]');s.click(s.monsterCard(),'[data-ngc-tab="spells"]');expect(s.monsterCard().querySelector<HTMLSelectElement>('[data-monster-spell-level]')!.value).toBe('2');s.click(s.monsterCard(),'[data-roll-expression="4d6"]');await vi.waitFor(()=>expect(s.roll).toHaveBeenLastCalledWith(expect.objectContaining({expressions:['4d6']})));
 });
 it('associates an unbound miniature through the existing picker without changing the native turn order',async()=>{
- const s=await fixture(),before=(await s.state()).combatants.map(c=>c.taleSpireCreatureId);s.click(s.unknownCard(),'[data-open-association="monster"]');expect(s.unknownCard().querySelector<HTMLElement>('[data-ngc-panel="manage"]')!.hidden).toBe(false);s.click(s.unknownCard(),'[data-associate-id="goblin"]');await vi.waitFor(async()=>expect((await s.state()).combatants.filter(c=>c.kind==='monster')).toHaveLength(2));expect((await s.state()).combatants.map(c=>c.taleSpireCreatureId)).toEqual(before);
+ const s=await fixture(),before=(await s.state()).combatants.map(c=>c.taleSpireCreatureId);s.click(s.unknownCard(),'[data-open-association="monster"]');expect(s.unknownCard().querySelector('.gm-combat-association-picker')).toBeTruthy();expect(s.unknownCard().querySelector('[data-ngc-tab="manage"]')).toBeNull();s.click(s.unknownCard(),'[data-associate-id="goblin"]');await vi.waitFor(async()=>expect((await s.state()).combatants.filter(c=>c.kind==='monster')).toHaveLength(2));expect((await s.state()).combatants.map(c=>c.taleSpireCreatureId)).toEqual(before);
 });
 it('keeps initiative correlated while navigating and blocks interface replacement until native resolution',async()=>{
  const dice=new TaleSpireDiceRoller({putDiceInTray:async()=>'gm-next-roll'}),spy=vi.spyOn(dice,'roll'),s=await fixture({diceRoller:dice,subscribeDiceResults:l=>dice.subscribe(l),subscribeDiceCancellations:l=>dice.subscribeCancellations(l)});
@@ -57,7 +57,7 @@ it('keeps initiative correlated while navigating and blocks interface replacemen
  await dice.handleRollEvent({kind:'rollResults',payload:{rollId:'gm-next-roll',resultsGroups:[{result:{value:18}}]}});await vi.waitFor(async()=>expect((await s.state()).combatants.find(c=>c.kind==='monster')!.initiative).toBe(18));expect(await s.view.savePendingChanges()).toBe(true);s.navigate('combat');await vi.waitFor(()=>expect(s.monsterCard().querySelector('[data-action="roll-initiative"]')!.textContent).toBe('18'));
 });
 it('keeps a name draft and keyboard tab selection during native queue updates',async()=>{
- const s=await fixture();s.monsterCard().querySelector<HTMLElement>(':scope>summary')!.click();const tab=s.monsterCard().querySelector<HTMLButtonElement>('[data-ngc-tab="state"]')!;tab.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));expect(s.monsterCard().querySelector('[data-ngc-tab="manage"]')!.getAttribute('aria-selected')).toBe('true');
+ const s=await fixture();s.monsterCard().querySelector<HTMLElement>(':scope>summary')!.click();const tab=s.monsterCard().querySelector<HTMLButtonElement>('[data-ngc-tab="state"]')!;tab.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));expect(s.monsterCard().querySelector('[data-ngc-tab="spells"]')!.getAttribute('aria-selected')).toBe('true');s.click(s.monsterCard(),'[data-ngc-tab="state"]');
  const name=s.monsterCard().querySelector<HTMLInputElement>('[data-action="combatant-name"]')!;name.value='Mi borrador';name.focus();expect(await s.view.savePendingChanges()).toBe(false);
  s.native({...s.queue,activeItemIndex:1});await vi.waitFor(()=>expect(s.cards().find(c=>c.classList.contains('active'))!.textContent).toContain('Delerion'));expect(s.monsterCard().querySelector<HTMLInputElement>('[data-action="combatant-name"]')!.value).toBe('Mi borrador');expect((await s.state()).combatants.find(c=>c.kind==='monster')!.name).not.toBe('Mi borrador');
  s.click(s.monsterCard(),'[data-action="save-combatant-name"]');await vi.waitFor(async()=>expect((await s.state()).combatants.find(c=>c.kind==='monster')!.name).toBe('Mi borrador'));await vi.waitFor(async()=>expect(await s.view.savePendingChanges()).toBe(true));
@@ -68,6 +68,28 @@ it('clears initiative through the shared command and ignores a late native resul
  await dice.handleRollEvent({kind:'rollResults',payload:{rollId:'cleared-gm-roll',resultsGroups:[{result:{value:20}}]}});expect((await s.state()).combatants.every(c=>c.initiative===null)).toBe(true);expect((await s.state()).combatants.map(c=>c.taleSpireCreatureId)).toEqual(before.combatants.map(c=>c.taleSpireCreatureId));expect(await s.view.savePendingChanges()).toBe(true);
 });
 it('preserves a removed actor draft until it is explicitly discarded without a game mutation',async()=>{
- const s=await fixture();s.monsterCard().querySelector<HTMLElement>(':scope>summary')!.click();s.click(s.monsterCard(),'[data-ngc-tab="manage"]');const name=s.monsterCard().querySelector<HTMLInputElement>('[data-action="combatant-name"]')!;name.value='Pendiente';name.dispatchEvent(new Event('input',{bubbles:true}));
+ const s=await fixture();s.monsterCard().querySelector<HTMLElement>(':scope>summary')!.click();const name=s.monsterCard().querySelector<HTMLInputElement>('[data-action="combatant-name"]')!;name.value='Pendiente';name.dispatchEvent(new Event('input',{bubbles:true}));
  s.native({...s.queue,items:s.queue.items.slice(1),activeItemIndex:0});await vi.waitFor(()=>expect(s.cards()).toHaveLength(2));expect(await s.view.savePendingChanges()).toBe(false);const before=(await s.source.load())!.checksum;s.click(s.combat(),'[data-ngc-discard-fields]');expect(await s.view.savePendingChanges()).toBe(true);expect((await s.source.load())!.checksum).toBe(before);
+});
+
+it('expands one participant at a time and keeps association and sheet actions directly visible',async()=>{
+ const s=await fixture(),before=await s.state();
+ s.monsterCard().querySelector<HTMLElement>(':scope>summary')!.click();
+ expect(s.monsterCard().querySelector('.ngc-summary .ngc-facts')).toBeNull();expect(s.monsterCard().querySelector('.ngc-detail .ngc-facts')).toBeTruthy();
+ for(const selector of ['[data-open-association="monster"]','[data-action="edit-encounter-monster"]']){
+  const action=s.monsterCard().querySelector(selector)!;expect(action.parentElement!.classList.contains('ngc-actor-actions')).toBe(true);expect(action.closest('[hidden]')).toBeNull();
+ }
+ expect(s.monsterCard().querySelector('.gm-defense-summary')).toBeNull();
+ const player=()=>s.cards().find(card=>card.querySelector('.ngc-name-line>strong')!.textContent==='Delerion')!;
+ player().querySelector<HTMLElement>(':scope>summary')!.click();expect(s.monsterCard().open).toBe(false);expect(player().open).toBe(true);
+ expect(s.cards().filter(card=>card.open)).toHaveLength(1);
+ expect(player().querySelector('[data-action="add-condition"],[data-action="remove-condition"],[data-next-play],[data-action="hp-amount"]')).toBeNull();
+ expect(player().querySelector('.ngc-character-checks')).toBeTruthy();
+ s.native({...s.queue,activeItemIndex:1});await vi.waitFor(()=>expect(s.cards().find(card=>card.classList.contains('active'))).toBe(player()));expect(s.cards().filter(card=>card.open)).toHaveLength(1);
+ s.click(player(),'[data-next-gm-character]');expect(s.root.querySelector('[data-next-section="characters"]')!.getAttribute('aria-pressed')).toBe('true');
+ const select=s.root.querySelector<HTMLSelectElement>('#character-title-select')!;expect(select.value).toBe(before.combatants.find(c=>c.kind==='player')!.characterId);expect(s.root.querySelector('.next-sheet')).toBeTruthy();
+ s.navigate('combat');expect(s.root.querySelector('#character-title-select')).toBeNull();
+ await vi.waitFor(()=>expect(s.cards().filter(card=>card.open)).toHaveLength(1));
+ player().querySelector<HTMLElement>(':scope>summary')!.click();expect(s.cards().filter(card=>card.open)).toHaveLength(0);
+ expect((await s.state()).combatants.map(c=>c.conditions)).toEqual(before.combatants.map(c=>c.conditions));
 });

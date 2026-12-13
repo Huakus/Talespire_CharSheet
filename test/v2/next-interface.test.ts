@@ -437,7 +437,7 @@ describe("read-only next interface", () => {
     expect(JSON.stringify(snapshot)).toBe(before);
   });
 
-  it.each(['player','gm'] as const)('keeps one shared character header across every %s section and updates health and identity without writes', async role => {
+  it.each(['player','gm'] as const)('shows character selection only in the appropriate %s sections and updates health and identity without writes', async role => {
     const {root,snapshot,save}=await fixture();
     const c=snapshot.campaign.characters[characterId]!;
     Object.assign(c.identity,{species:'Elfo',subrace:'Alto elfo',className:'Mago',subclass:'Evocación',background:'Erudito',alignment:'Neutral'});
@@ -445,13 +445,14 @@ describe("read-only next interface", () => {
     let receive!: (snapshot?: CampaignSnapshot)=>void;
     const app=new NextApp(root,{role,loadCampaign:async()=>snapshot,subscribeChanges:listener=>{receive=listener;return()=>{};}});
     apps.push(app);await app.start();
-    for(const section of role==='gm'?['combat','characters','content','more']:['sheet','turn','equipment','more']) {
+    for(const section of role==='gm'?['combat','characters','content','notes']:['sheet','turn','equipment','more']) {
       root.querySelector<HTMLButtonElement>(`[data-next-section="${section}"]`)!.click();
-      expect(root.querySelectorAll('#character-title-select')).toHaveLength(1);
+      const characterHeader=role==='player'||section==='characters';
+      expect(root.querySelectorAll('#character-title-select')).toHaveLength(characterHeader?1:0);
       expect(root.querySelector('header .ns-dashboard')).toBeNull();
       expect(root.querySelectorAll('.next-content .ns-dashboard')).toHaveLength(section==='sheet'||section==='characters'?1:0);
-      expect(root.querySelector('header .ns-identity .ns-person-menu summary')!.getAttribute('aria-label')).toBe('Más opciones del personaje');
-      expect(root.querySelector('header [aria-label^="Editar ficha"]')).toBeTruthy();
+      if(characterHeader){expect(root.querySelector('header .ns-identity .ns-person-menu summary')!.getAttribute('aria-label')).toBe('Más opciones del personaje');expect(root.querySelector('header [aria-label^="Editar ficha"]')).toBeTruthy();}
+      else expect(root.querySelector('header .ns-identity')).toBeNull();
     }
     root.querySelector<HTMLButtonElement>(`[data-next-section="${role==='gm'?'characters':'sheet'}"]`)!.click();
     expect([...root.querySelectorAll('.ns-identity-fields dt')].map(node=>node.textContent)).toEqual(['Raza','Subraza','Clase','Subclase','Trasfondo','Alineación']);

@@ -11,14 +11,7 @@ export const GmShopSchema = z.object({
   interactions: MerchantInteractionSchema.optional(),
 });
 
-export const GmChecklistItemSchema = z.object({
-  id: z.string().min(1),
-  text: z.string().min(1),
-  checked: z.boolean(),
-});
-
 export type GmShop = z.infer<typeof GmShopSchema>;
-export type GmChecklistItem = z.infer<typeof GmChecklistItemSchema>;
 
 export function normalizeShop(name: string, input: unknown): GmShop {
   const source = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {};
@@ -40,15 +33,6 @@ export function normalizeShop(name: string, input: unknown): GmShop {
     ...(Array.isArray(source.inventory) ? { inventory: source.inventory } : {}),
     ...(tags?.length ? { tags } : {}),
     interactions: normalizeMerchantInteraction(source.interactions),
-  });
-}
-
-export function normalizeChecklistItem(id: string, input: unknown): GmChecklistItem {
-  const source = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {};
-  return GmChecklistItemSchema.parse({
-    id,
-    text: String(source.text ?? source.itemText ?? source.value ?? "").trim(),
-    checked: Boolean(source.checked ?? source.completed),
   });
 }
 

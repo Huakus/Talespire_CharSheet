@@ -1,3 +1,4 @@
+import type {GmContentPresentation} from './gm-content-presentation';
 import { itemIsIdentified } from "../domain/equipment/equipment-identification";
 import { bindInventoryDescriptions } from "./inventory-description-view";
 import { renderInventoryItemPreview } from "./inventory-item-preview";
@@ -16,7 +17,7 @@ import {
   equipmentRarityLabel, normalizeEquipmentDefinition, normalizeEquipmentRarity, type EquipmentCatalogDraft,
 } from "../domain/equipment/equipment-catalog";
 import { spellClassLabel, spellClassLabels } from "../domain/spells/spell-catalog";
-import { type GmChecklistItem, type GmShop } from "../domain/gm/gm-global-content";
+import { type GmShop } from "../domain/gm/gm-global-content";
 import { removeGmNoteGroup, type GmWorkspace } from "../domain/gm/gm-workspace";
 import type { CampaignContent } from "../domain/content/campaign-content";
 import type { CatalogMetadata } from "../domain/content/catalog-metadata";
@@ -30,9 +31,8 @@ import {
   readTopLevelInventoryBonuses,
 } from "./inventory-capability-editor";
 
-export type GmSection = "encounter" | "characters" | "monsters" | "content" | "lore" | "notes" | "tools";
+export type GmSection = "encounter" | "characters" | "monsters" | "content" | "lore" | "notes";
 export type GmContentSection = "spell" | "equipment" | "shop";
-export type GmToolSection = "checklist" | "tables" | "travel" | "npc" | "reference" | "docs";
 
 export interface GmToolsRuntime {
   loadGmContent?: () => Promise<CampaignContent>;
@@ -46,8 +46,6 @@ export interface GmToolsRuntime {
   saveShop?: (shop: GmShop, previousKey: string | null) => Promise<void>;
   saveCustomMonster?: (monster: CampaignContent["monsters"][number], previousKey: string | null) => Promise<void>;
   deleteShop?: (key: string) => Promise<void>;
-  saveChecklistItem?: (item: GmChecklistItem) => Promise<void>;
-  deleteChecklistItem?: (key: string) => Promise<void>;
   saveGmWorkspace?: (workspace: GmWorkspace, expectedChecksum: string) => Promise<CampaignSnapshot>;
 }
 
@@ -123,11 +121,10 @@ export class GmToolsPanel {
   private readonly preparation: EquipmentPreparationPanel;
   private readonly formDrafts = new FormDraftStore();
   private savingContent = false;
-  private content: CampaignContent = { spells: [], equipment: [], monsters: [], shops: [], checklist: [] };
+  private content: CampaignContent = { spells: [], equipment: [], monsters: [], shops: [] };
   private selectedSpell = "";
   private selectedEquipment = "";
   private selectedShop = "";
-  private activeTool: GmToolSection = "checklist";
   private editingContent: GmContentSection | null = null;
   private contentTemplate: { section: GmContentSection; value: SpellDefinition | EquipmentCatalogDraft | GmShop } | null = null;
   private shopInventoryDraft: CharacterInventoryItemV2[] | null = null;
@@ -146,7 +143,7 @@ export class GmToolsPanel {
   private showContentDescriptions = true;
   private readonly expandedShopDescriptions = new Set<string>();
 
-  hasPendingChanges():boolean{return this.savingContent||this.formDrafts.hasAny();}
+  hasPendingChanges():boolean{return this.savingContent||this.formDrafts.hasAny()||!this.preparation.canPrepare();}
 
   constructor(
     private readonly root: HTMLElement,
@@ -155,6 +152,7 @@ export class GmToolsPanel {
     private readonly setMessage: (message: Message) => void,
     private readonly rerender: () => void,
     private readonly recordAction: (label: string, kind?: "action" | "roll" | "system") => void = () => undefined,
+    private readonly presentation?:GmContentPresentation,
   ) {
     this.preparation = new EquipmentPreparationPanel({
       ...(runtime.saveEquipmentPreparation ? { saveEquipmentPreparation: runtime.saveEquipmentPreparation } : {}),
@@ -178,20 +176,18 @@ export class GmToolsPanel {
 
   spellCatalog(): readonly SpellDefinition[] { return this.content.spells; }
 
-  render(section: GmSection, workspace: GmWorkspace, contentSection: GmContentSection = "spell"): string {
-    if (section === "content") return this.renderContent(contentSection);
+  render(section: GmSection, workspace: GmWorkspace, contentSection: GmContentSection = "spell",campaignId:string|null=null): string {
+    if (section === "content") return this.renderContent(contentSection,campaignId);
     if (section === "notes") return this.renderNotes(workspace);
-    if (section === "tools") return this.renderTools(workspace);
     return "";
   }
 
   bind(section: GmSection, workspace: GmWorkspace, checksum: string): void {
     if (section === "content") this.bindContent();
     if (section === "notes") this.bindNotes(workspace, checksum);
-    if (section === "tools") this.bindTools(workspace, checksum);
   }
 
-  private renderContent(section: GmContentSection): string {
+  private renderContent(section: GmContentSection,campaignId:string|null): string {
     const template = this.contentTemplate?.section === section ? this.contentTemplate.value : null;
     const spell = section === "spell"
       ? (template ? template as SpellDefinition : this.content.spells.find((entry) => !isOldSpell(entry) && entry.name === this.selectedSpell)) ?? null
@@ -203,11 +199,20 @@ export class GmToolsPanel {
       ? (template ? template as GmShop : this.content.shops.find((entry) => entry.name === this.selectedShop)) ?? null
       : null;
     const editing = this.editingContent === section;
+    let editor:string|null=null;
     if (editing) {
       const form = section === "spell" ? this.renderSpellForm(spell) : section === "equipment" ? this.renderEquipmentForm(equipment) : this.renderShopForm(shop);
       const draftKey = this.contentDraftKey();
-      return `<section class="gm-editor-surface"><div class="gm-edit-heading"><strong>${escapeHtml(spell?.name ?? equipment?.name ?? shop?.name ?? (section === "spell" ? "Nuevo conjuro" : section === "equipment" ? "Nuevo objeto" : "Nuevo comerciante"))}</strong><small class="gm-draft-status" data-gm-draft-status ${draftKey && this.formDrafts.has(draftKey) ? "" : "hidden"}>Borrador sin guardar</small></div>${form}</section>`;
+      editor=`<section class="gm-editor-surface"><div class="gm-edit-heading"><strong>${escapeHtml(spell?.name ?? equipment?.name ?? shop?.name ?? (section === "spell" ? "Nuevo conjuro" : section === "equipment" ? "Nuevo objeto" : "Nuevo comerciante"))}</strong><small class="gm-draft-status" data-gm-draft-status ${draftKey && this.formDrafts.has(draftKey) ? "" : "hidden"}>Borrador sin guardar</small></div>${form}</section>`;
     }
+    if(this.presentation)return this.presentation.render({section,campaignId,content:this.content,editor,
+      preparation:section==='equipment'?this.preparation.render():'',refresh:this.rerender,
+      actions:(key,preparationKey)=>this.renderCatalogCardActions(section,key,preparationKey),
+      favorite:(key,value)=>this.renderFavoriteButton(section,key,value),
+      bindCards:scope=>this.bindCatalogCards(scope),
+      details:entry=>section==='spell'?this.renderSpellView(entry as SpellDefinition):this.renderEquipmentView(entry as EquipmentCatalogDraft),
+    });
+    if(editor)return editor;
     const query = normalizedSearch(this.contentSearch[section]);
     const favoriteFirst = <T,>(entries: T[], favorite: (entry: T) => boolean, name: (entry: T) => string): T[] => entries.sort((left, right) =>
       Number(favorite(right)) - Number(favorite(left)) || name(left).localeCompare(name(right), "es", { sensitivity: "base" }));
@@ -331,7 +336,7 @@ export class GmToolsPanel {
 
   private renderSpellView(spell: SpellDefinition): string {
     const flags = [spell.ritual ? "Ritual" : "", spell.concentration ? "Concentración" : "", spell.attackType === "attack" ? "Ataque" : spell.attackType === "save" ? "Salvación" : ""].filter(Boolean);
-    return `<article class="gm-content-view"><div class="gm-content-facts"><span>Nivel <strong>${spell.level}</strong></span><span>${escapeHtml(spell.school || "Sin escuela")}</span><span>${escapeHtml(spell.castingTime || "—")}</span><span>${escapeHtml(spell.range || "—")}</span><span>${escapeHtml(spell.duration || "—")}</span></div>${flags.length ? `<p class="gm-content-tags">${flags.join(" · ")}</p>` : ""}${spell.damageExpression ? `<p><b>Daño:</b> ${escapeHtml(spell.damageExpression)} ${escapeHtml(spell.damageType)}</p>` : ""}<p>${escapeHtml(spell.description || "Sin descripción.")}</p>${spell.higherLevels ? `<p><b>A niveles superiores:</b> ${escapeHtml(spell.higherLevels)}</p>` : ""}</article>`;
+    return `<article class="gm-content-view"><div class="gm-content-facts"><span>Nivel <strong>${spell.level}</strong></span><span>${escapeHtml(spell.school || "Sin escuela")}</span><span>${escapeHtml(spell.castingTime || "—")}</span><span>${escapeHtml(spell.range || "—")}</span><span>${escapeHtml(spell.duration || "—")}</span></div>${flags.length ? `<p class="gm-content-tags">${flags.join(" · ")}</p>` : ""}<p><b>Clases:</b> ${escapeHtml(spellClassLabels(spell.classes).join(', ')||'Sin registrar')}</p><p><b>Componentes:</b> ${escapeHtml(spell.components||'Sin registrar')}${spell.material?` · ${escapeHtml(spell.material)}`:''}</p>${spell.attackType==='save'?`<p><b>Salvación:</b> ${escapeHtml(spell.saveAbility||'Sin registrar')}</p>`:''}${spell.upcastDamageExpression?`<p><b>Dados adicionales por nivel:</b> ${escapeHtml(spell.upcastDamageExpression)}</p>`:''}${spell.damageExpression ? `<p><b>Daño:</b> ${escapeHtml(spell.damageExpression)} ${escapeHtml(spell.damageType)}</p>` : ""}<p>${escapeHtml(spell.description || "Sin descripción.")}</p>${spell.higherLevels ? `<p><b>A niveles superiores:</b> ${escapeHtml(spell.higherLevels)}</p>` : ""}</article>`;
   }
 
   private renderEquipmentView(item: EquipmentCatalogDraft): string {
@@ -447,40 +452,10 @@ export class GmToolsPanel {
     return `<section class="gm-notes"><form data-gm-add="note-group" class="gm-inline-form"><input name="title" required placeholder="Nuevo grupo de notas"><button>Agregar grupo</button></form>${workspace.noteGroups.length ? workspace.noteGroups.map((group) => `<details class="gm-tool-card" open data-note-group="${group.id}"><summary>${escapeHtml(group.title)} <small>${group.notes.length}</small></summary><form data-gm-group="${group.id}" class="gm-group-actions"><input name="title" required value="${escapeHtml(group.title)}"><button>Renombrar</button><button type="button" data-gm-delete-group="${group.id}">Eliminar grupo</button></form><div class="gm-note-grid">${group.notes.map((note) => `<form data-gm-note="${note.id}" class="gm-note-card"><input name="title" required value="${escapeHtml(note.title)}"><textarea name="content">${escapeHtml(note.content)}</textarea><div><button>Guardar</button><button type="button" data-gm-delete-note="${note.id}">Eliminar</button></div></form>`).join("")}<form data-gm-add-note="${group.id}" class="gm-note-card new"><input name="title" required placeholder="Título"><textarea name="content" placeholder="Contenido"></textarea><button>Agregar nota</button></form></div></details>`).join("") : '<div class="sheet-empty"><strong>No hay notas de GM</strong><p>Creá un grupo para organizar la campaña.</p></div>'}</section>`;
   }
 
-  private renderTools(workspace: GmWorkspace): string {
-    const docUrl = this.validGoogleDocsUrl(workspace.googleDocsUrl) ? workspace.googleDocsUrl : "";
-    const tabs: [GmToolSection, string, string][] = [
-      ["checklist", "Checklist", `${this.content.checklist.filter((item) => item.checked).length}/${this.content.checklist.length}`],
-      ["tables", "Tablas", String(workspace.randomTables.length)], ["travel", "Viaje y salto", ""],
-      ["npc", "PNJ", ""], ["reference", "Referencia", ""], ["docs", "Google Docs", ""],
-    ];
-    const content = this.activeTool === "checklist"
-      ? `<section class="gm-tool-surface"><form data-gm-add="checklist" class="gm-inline-form"><input name="text" required placeholder="Nueva tarea"><button>Agregar</button></form><div class="gm-checklist">${this.content.checklist.map((item) => `<label class="${item.checked ? "done" : ""}"><input type="checkbox" data-gm-check="${escapeHtml(item.id)}" ${item.checked ? "checked" : ""}><span>${escapeHtml(item.text)}</span><button type="button" data-gm-delete-check="${escapeHtml(item.id)}">×</button></label>`).join("")}</div></section>`
-      : this.activeTool === "tables"
-        ? `<section class="gm-tool-surface"><form data-gm-add="table" class="gm-editor-form gm-create-table"><input name="name" required placeholder="Nombre de la tabla"><textarea name="entries" required placeholder="Una opción por línea"></textarea><button>Crear tabla</button></form><div class="gm-random-tables">${workspace.randomTables.map((table) => `<form data-gm-table="${table.id}" class="gm-table-editor"><input name="name" required value="${escapeHtml(table.name)}"><textarea name="entries">${escapeHtml(table.entries.join("\n"))}</textarea><small>${table.entries.length} resultados</small><button>Guardar</button><button type="button" data-gm-roll-table="${table.id}">Tirar</button><button type="button" data-gm-delete-table="${table.id}">Eliminar</button></form>`).join("")}</div></section>`
-        : this.activeTool === "travel"
-          ? `<section class="gm-tool-surface"><div class="gm-calculators"><form data-gm-calc="travel"><label>Distancia (km)<input name="distance" type="number" min="0" step="0.1" value="40"></label><label>Velocidad (km/h)<input name="speed" type="number" min="0.1" step="0.1" value="4"></label><label>Horas por día<input name="hours" type="number" min="0.1" step="0.1" value="8"></label><button>Calcular</button><output data-gm-output="travel"></output></form><form data-gm-calc="jump"><label>FUE<input name="strength" type="number" min="1" step="1" value="10"></label><label>Altura (cm)<input name="height" type="number" min="1" step="1" value="175"></label><button>Calcular</button><output data-gm-output="jump"></output></form></div></section>`
-          : this.activeTool === "npc"
-            ? `<section class="gm-tool-surface"><form data-gm-calc="npc" class="gm-npc-generator"><label>Nombre opcional<input name="name" placeholder="Aleatorio"></label><label>Rol<select name="role"><option value="random">Aleatorio</option><option>Aliado</option><option>Neutral</option><option>Rival</option><option>Villano</option></select></label><button>Generar</button><output data-gm-output="npc"></output></form></section>`
-            : this.activeTool === "reference"
-              ? `<section class="gm-tool-surface gm-reference"><p><b>Condiciones:</b> Cegado, hechizado, ensordecido, asustado, agarrado, incapacitado, invisible, paralizado, petrificado, envenenado, derribado, apresado, aturdido e inconsciente.</p><p><b>Escuelas:</b> Abjuración, adivinación, conjuración, encantamiento, evocación, ilusión, nigromancia y transmutación.</p><p><b>Concentración:</b> termina al quedar incapacitado, morir o fallar la salvación de CON tras recibir daño.</p></section>`
-              : `<section class="gm-tool-surface"><form data-gm-form="google-doc" class="gm-inline-form"><input name="url" type="url" placeholder="https://docs.google.com/document/..." value="${escapeHtml(workspace.googleDocsUrl)}"><button>Guardar</button></form>${docUrl ? `<p class="gm-doc-link"><a href="${escapeHtml(docUrl)}" target="_blank" rel="noreferrer">Abrir documento</a></p><iframe class="gm-doc-frame" src="${escapeHtml(docUrl)}" title="Documento de campaña"></iframe>` : ""}</section>`;
-    return `<section class="gm-tools-grid"><nav class="filter-bar gm-subsection-nav" aria-label="Tipo de herramienta">${tabs.map(([key, label, count]) => `<button type="button" data-gm-tool="${key}" class="${this.activeTool === key ? "active" : ""}"><span>${label}</span>${count ? `<strong>${count}</strong>` : ""}</button>`).join("")}</nav>${content}</section>`;
-  }
-
-  private bindContent(): void {
-    this.preparation.bind(this.root);
-    this.root.querySelectorAll<HTMLButtonElement>("[data-prepare-existing-equipment]").forEach((button) => button.addEventListener("click", () => { void this.preparation.prepare(button.dataset.prepareExistingEquipment ?? ""); }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-new]").forEach((button) => button.addEventListener("click", () => {
-      const section = button.dataset.gmNew as GmContentSection;
-      this.contentTemplate = null;
-      if (section === "spell") this.selectedSpell = "";
-      if (section === "equipment") this.selectedEquipment = "";
-      if (section === "shop") { this.selectedShop = ""; this.shopInventoryNpcId = ""; this.shopInventoryDraft = []; }
-      this.editingContent = section;
-      this.rerender();
-    }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-edit]").forEach((button) => button.addEventListener("click", () => {
+  /** Bind only newly rendered catalog cards, without rebinding forms or preparation. */
+  private bindCatalogCards(scope:ParentNode):void {
+    scope.querySelectorAll<HTMLButtonElement>("[data-prepare-existing-equipment]").forEach((button) => button.addEventListener("click", () => { void this.preparation.prepare(button.dataset.prepareExistingEquipment ?? ""); }));
+    scope.querySelectorAll<HTMLButtonElement>("[data-gm-edit]").forEach((button) => button.addEventListener("click", () => {
       const section = button.dataset.gmEdit as GmContentSection;
       this.contentTemplate = null;
       const key = button.dataset.gmContentKey ?? "";
@@ -490,7 +465,7 @@ export class GmToolsPanel {
       this.editingContent = section;
       this.rerender();
     }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-template]").forEach((button) => button.addEventListener("click", () => {
+    scope.querySelectorAll<HTMLButtonElement>("[data-gm-template]").forEach((button) => button.addEventListener("click", () => {
       const section = button.dataset.gmTemplate as GmContentSection;
       const key = button.dataset.gmContentKey ?? "";
       const source = section === "spell" ? this.content.spells.find((entry) => !isOldSpell(entry) && entry.name === key)
@@ -505,6 +480,44 @@ export class GmToolsPanel {
       this.editingContent = section;
       this.rerender();
     }));
+    scope.querySelectorAll<HTMLButtonElement>("[data-gm-toggle-favorite]").forEach((button) => button.addEventListener("click", () => {
+      void this.toggleFavorite(button.dataset.gmToggleFavorite as GmContentSection, button.dataset.gmContentKey ?? "");
+    }));
+    scope.querySelectorAll<HTMLButtonElement>("[data-gm-delete]").forEach((button) => button.addEventListener("click", () => {
+      const section = button.dataset.gmDelete as GmContentSection;
+      const key = button.dataset.gmContentKey ?? "";
+      if (this.pendingDeleteContent?.section !== section || this.pendingDeleteContent.key !== key) {
+        this.pendingDeleteContent = { section, key };
+        this.setMessage({ kind: "success", text: `Volvé a presionar para eliminar “${key}”.` });
+        this.rerender();
+        return;
+      }
+      this.pendingDeleteContent = null;
+      if (section === "spell") this.selectedSpell = key;
+      if (section === "equipment") this.selectedEquipment = key;
+      if (section === "shop") this.selectedShop = key;
+      void this.deleteContent(section);
+    }));
+  }
+
+  private bindContent(): void {
+    this.bindCatalogCards(this.root);
+    this.preparation.bind(this.root);
+    const preparationForm=this.root.querySelector<HTMLFormElement>('[data-preparation-form]');
+    if(preparationForm)this.formDrafts.bind(preparationForm,'equipment-preparation');
+    else this.formDrafts.clear('equipment-preparation');
+
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-new]").forEach((button) => button.addEventListener("click", () => {
+      const section = button.dataset.gmNew as GmContentSection;
+      this.contentTemplate = null;
+      if (section === "spell") this.selectedSpell = "";
+      if (section === "equipment") this.selectedEquipment = "";
+      if (section === "shop") { this.selectedShop = ""; this.shopInventoryNpcId = ""; this.shopInventoryDraft = []; }
+      this.editingContent = section;
+      this.rerender();
+    }));
+
+
     this.root.querySelector("[data-gm-cancel-edit]")?.addEventListener("click", () => { if (this.savingContent) return; const draftKey = this.contentDraftKey(); if (draftKey) this.formDrafts.clear(draftKey); this.contentTemplate = null; this.editingContent = null; this.shopInventoryDraft = null; this.shopInventoryNpcId = ""; this.rerender(); });
     this.root.querySelector<HTMLInputElement>("[data-gm-content-search]")?.addEventListener("input", (event) => {
       const input = event.currentTarget as HTMLInputElement;
@@ -541,9 +554,7 @@ export class GmToolsPanel {
       this.openContentFilterGroup[section] = null;
       this.rerender();
     }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-toggle-favorite]").forEach((button) => button.addEventListener("click", () => {
-      void this.toggleFavorite(button.dataset.gmToggleFavorite as GmContentSection, button.dataset.gmContentKey ?? "");
-    }));
+
     this.root.querySelector<HTMLFormElement>('[data-gm-form="spell"]')?.addEventListener("submit", (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; void this.submitContent(form, () => this.saveSpell(new FormData(form))); });
     this.root.querySelector<HTMLFormElement>('[data-gm-form="equipment"]')?.addEventListener("submit", (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; void this.submitContent(form, () => this.saveEquipment(form)); });
     this.root.querySelector<HTMLFormElement>('[data-gm-form="shop"]')?.addEventListener("submit", (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; void this.submitContent(form, () => this.saveShop(new FormData(form))); });
@@ -610,21 +621,7 @@ export class GmToolsPanel {
       else if (button.dataset.gmShopInventoryAction === "use") this.shopInventoryDraft = inventory.flatMap((entry) => entry.id !== item.id ? [entry] : entry.charges && entry.charges.current > 0 ? [{ ...entry, charges: { ...entry.charges, current: entry.charges.current - 1 } }] : entry.consumable && entry.quantity > 1 ? [{ ...entry, quantity: entry.quantity - 1 }] : entry.consumable ? [] : [{ ...entry, effect: { ...entry.effect, active: true } }]);
       this.rerenderPreservingShopForm();
     }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-delete]").forEach((button) => button.addEventListener("click", () => {
-      const section = button.dataset.gmDelete as GmContentSection;
-      const key = button.dataset.gmContentKey ?? "";
-      if (this.pendingDeleteContent?.section !== section || this.pendingDeleteContent.key !== key) {
-        this.pendingDeleteContent = { section, key };
-        this.setMessage({ kind: "success", text: `Volvé a presionar para eliminar “${key}”.` });
-        this.rerender();
-        return;
-      }
-      this.pendingDeleteContent = null;
-      if (section === "spell") this.selectedSpell = key;
-      if (section === "equipment") this.selectedEquipment = key;
-      if (section === "shop") this.selectedShop = key;
-      void this.deleteContent(section);
-    }));
+
   }
 
   private async toggleFavorite(section: GmContentSection, key: string): Promise<void> {
@@ -664,19 +661,6 @@ export class GmToolsPanel {
       button.disabled = true;
       void this.saveWorkspace(removeGmNoteGroup(workspace, id), checksum, "Grupo eliminado.");
     }));
-  }
-
-  private bindTools(workspace: GmWorkspace, checksum: string): void {
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-tool]").forEach((button) => button.addEventListener("click", () => { this.activeTool = button.dataset.gmTool as GmToolSection; this.rerender(); }));
-    this.root.querySelector<HTMLFormElement>('[data-gm-add="checklist"]')?.addEventListener("submit", (event) => { event.preventDefault(); void (async () => { const text = String(new FormData(event.currentTarget as HTMLFormElement).get("text") ?? "").trim(); if (!text || !this.runtime.saveChecklistItem) return; const item = { id: await createRandomId("chk"), text, checked: false }; await this.runtime.saveChecklistItem(item); this.content.checklist.push(item); this.recordAction(`Agregar tarea: ${text}`); this.success("Tarea agregada."); })(); });
-    this.root.querySelectorAll<HTMLInputElement>("[data-gm-check]").forEach((input) => input.addEventListener("change", () => { const item = this.content.checklist.find((entry) => entry.id === input.dataset.gmCheck); if (item && this.runtime.saveChecklistItem) void this.runtime.saveChecklistItem({ ...item, checked: input.checked }).then(() => { item.checked = input.checked; this.recordAction(`${input.checked ? "Completar" : "Reabrir"} tarea: ${item.text}`); this.rerender(); }).catch((error) => this.failure(error)); }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-delete-check]").forEach((button) => button.addEventListener("click", () => { const id = button.dataset.gmDeleteCheck!; const item = this.content.checklist.find((entry) => entry.id === id); if (this.runtime.deleteChecklistItem) void this.runtime.deleteChecklistItem(id).then(() => { this.content.checklist = this.content.checklist.filter((entry) => entry.id !== id); this.recordAction(`Eliminar tarea: ${item?.text ?? id}`); this.success("Tarea eliminada."); }).catch((error) => this.failure(error)); }));
-    this.root.querySelector<HTMLFormElement>('[data-gm-add="table"]')?.addEventListener("submit", (event) => { event.preventDefault(); void (async () => { const data = new FormData(event.currentTarget as HTMLFormElement); const name = String(data.get("name") ?? "").trim(); const entries = String(data.get("entries") ?? "").split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean); if (!name || !entries.length) return; await this.saveWorkspace({ ...workspace, randomTables: [...workspace.randomTables, { id: await createRandomId("gmt"), name, entries }] }, checksum, "Tabla creada."); })(); });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-roll-table]").forEach((button) => button.addEventListener("click", () => { const table = workspace.randomTables.find((entry) => entry.id === button.dataset.gmRollTable); if (table?.entries.length) { const result = `${table.name}: ${table.entries[Math.floor(Math.random() * table.entries.length)]}`; this.recordAction(result, "roll"); this.success(result); } }));
-    this.root.querySelectorAll<HTMLFormElement>("[data-gm-table]").forEach((form) => form.addEventListener("submit", (event) => { event.preventDefault(); const data = new FormData(form); const name = String(data.get("name") ?? "").trim(); const entries = String(data.get("entries") ?? "").split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean); if (name && entries.length) void this.saveWorkspace({ ...workspace, randomTables: workspace.randomTables.map((table) => table.id === form.dataset.gmTable ? { ...table, name, entries } : table) }, checksum, "Tabla guardada."); }));
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gm-delete-table]").forEach((button) => button.addEventListener("click", () => void this.saveWorkspace({ ...workspace, randomTables: workspace.randomTables.filter((entry) => entry.id !== button.dataset.gmDeleteTable) }, checksum, "Tabla eliminada.")));
-    this.root.querySelector<HTMLFormElement>('[data-gm-form="google-doc"]')?.addEventListener("submit", (event) => { event.preventDefault(); const url = String(new FormData(event.currentTarget as HTMLFormElement).get("url") ?? "").trim(); if (url && !this.validGoogleDocsUrl(url)) { this.failure(new Error("La URL debe pertenecer a docs.google.com.")); return; } void this.saveWorkspace({ ...workspace, googleDocsUrl: url }, checksum, "Documento guardado."); });
-    this.root.querySelectorAll<HTMLFormElement>("[data-gm-calc]").forEach((form) => form.addEventListener("submit", (event) => { event.preventDefault(); const data = new FormData(form); const output = form.querySelector<HTMLOutputElement>("output")!; if (form.dataset.gmCalc === "travel") { const distance = number(data.get("distance")); const speed = number(data.get("speed")); const hours = number(data.get("hours")); output.value = speed > 0 && hours > 0 ? `${(distance / speed).toFixed(1)} h · ${(distance / speed / hours).toFixed(1)} días` : "Valores inválidos"; } else if (form.dataset.gmCalc === "jump") { const strength = number(data.get("strength")); const heightCm = number(data.get("height")); const modifier = Math.floor((strength - 10) / 2); const high = Math.max(0, 3 + modifier); output.value = `Con carrera: largo ${strength} pies · alto ${high} pies · alcance ${Math.floor(high + heightCm / 30.48 * 1.5)} pies. Sin carrera: la mitad.`; } else { const pick = (values: string[]) => values[Math.floor(Math.random() * values.length)]!; const givenName = String(data.get("name") ?? "").trim(); const role = String(data.get("role")) === "random" ? pick(["Aliado", "Neutral", "Rival", "Villano"]) : String(data.get("role")); output.value = `${givenName || pick(["Aldren", "Brina", "Corvin", "Dalia", "Edrik", "Fara"])} · ${role} · ${pick(["mercader", "soldado", "erudito", "artesano", "noble", "viajero"])} · ${pick(["amable pero reservado", "directo y desconfiado", "curioso y parlanchín", "sereno y calculador"])} · busca ${pick(["seguridad", "riqueza", "respuestas", "venganza", "reconocimiento"])}.`; } }));
   }
 
   private async submitContent(form: HTMLFormElement, save: () => Promise<void>): Promise<void> {
@@ -787,7 +771,6 @@ export class GmToolsPanel {
   }
 
   private async saveWorkspace(workspace: GmWorkspace, checksum: string, message: string): Promise<void> { if (!this.runtime.saveGmWorkspace) return; try { this.updateSnapshot(await this.runtime.saveGmWorkspace(workspace, checksum), message.replace(/\.$/, "")); this.success(message); } catch (error) { this.failure(error); } }
-  private validGoogleDocsUrl(value: string): boolean { try { return new URL(value).hostname === "docs.google.com"; } catch { return false; } }
   private success(text: string): void { this.setMessage({ kind: "success", text }); this.rerender(); }
   private failure(error: unknown): void { this.setMessage({ kind: "error", text: error instanceof Error ? error.message : String(error) }); this.rerender(); }
 }

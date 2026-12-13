@@ -153,6 +153,14 @@ export class NextApp {
     if (event.key === this.options.storageEventKey) this.refresh();
   };
   private readonly handleClick = (event: Event): void => {
+    const gmCharacter = event.composedPath().find(node => node instanceof HTMLButtonElement && node.hasAttribute('data-next-gm-character')) as HTMLButtonElement | undefined;
+    if (gmCharacter && this.options.role === 'gm') {
+      const id = gmCharacter.dataset.nextGmCharacter!;
+      if (gmCharacter.disabled || !this.characters().some(character => character.id === id)) return;
+      this.selectedCharacterId = id;this.section = 'characters';this.characterSection = 'sheet';this.moreOpen = false;this.message = '';
+      if (this.snapshot) this.preferences.rememberCharacter(this.snapshot.campaign.id, id);
+      this.render();this.root.querySelector<HTMLSelectElement>('#character-title-select')?.focus({preventScroll:true});return;
+    }
     if ((event.target as Element).closest('.next-workspace-dialog')) return;
     const history=(event.target as Element).closest<HTMLButtonElement>('[data-next-history-command]');
     if(history){if(!history.disabled)void this.performHistory(history.dataset.nextHistoryCommand as 'undo'|'redo');return;}
@@ -163,7 +171,7 @@ export class NextApp {
       if(page.disabled)return;
       const code=page.dataset.nextPage!;
       if(!characterSections.some(([id])=>id===code))return;
-      this.moreOpen=false;
+      this.moreOpen=false;this.message='';
       if(this.options.role==='gm'){this.section='characters';this.characterSection=code;}else this.section=code;
       this.render();this.root.querySelector<HTMLElement>('[data-next-more]')?.focus({preventScroll:true});return;
     }
@@ -171,7 +179,7 @@ export class NextApp {
     if(traitControl){if(!traitControl.disabled)void this.performTrait(traitControl.dataset.nextTrait!,traitControl.dataset.traitCommand!);return;}
     const characterSection=(event.target as Element).closest<HTMLButtonElement>('button[data-next-character-section]');
     if(characterSection&&this.options.role==='gm'&&['sheet','actions','spells','equipment','more'].includes(characterSection.dataset.nextCharacterSection??'')){
-      this.moreOpen=false;this.characterSection=characterSection.dataset.nextCharacterSection!;this.render();this.root.querySelector<HTMLButtonElement>(`[data-next-character-section="${this.characterSection}"]`)?.focus();return;
+      this.moreOpen=false;this.message='';this.characterSection=characterSection.dataset.nextCharacterSection!;this.render();this.root.querySelector<HTMLButtonElement>(`[data-next-character-section="${this.characterSection}"]`)?.focus();return;
     }
     const itemControl=(event.target as Element).closest<HTMLButtonElement>('[data-next-item-operation]');
     if(itemControl&&this.root.contains(itemControl)){if(!itemControl.disabled)void this.performEquipment(itemControl);return;}
@@ -221,7 +229,7 @@ export class NextApp {
     }
     const button = (event.target as Element).closest<HTMLButtonElement>("button[data-next-section]");
     if (!button || !this.root.contains(button) || !this.sections().some(([id]) => id === button.dataset.nextSection)) return;
-    this.moreOpen=false;this.section = button.dataset.nextSection!;
+    this.moreOpen=false;this.message='';this.section = button.dataset.nextSection!;
     this.render();
     this.root.querySelector<HTMLButtonElement>(`[data-next-section="${this.section}"]`)?.focus();
   };
@@ -249,7 +257,7 @@ export class NextApp {
       return;
     }
     if (select.id !== "character-title-select" || !this.characters().some(character => character.id === select.value)) return;
-    this.selectedCharacterId = select.value;
+    this.selectedCharacterId = select.value;this.message='';
     if (this.snapshot) this.preferences.rememberCharacter(this.snapshot.campaign.id, select.value);
     this.render();
     this.root.querySelector<HTMLSelectElement>("#character-title-select")?.focus();
@@ -388,7 +396,7 @@ export class NextApp {
       const anchor = (entityId ? [...this.root.querySelectorAll<HTMLButtonElement>('[data-next-workspace]')].find(button => button.dataset.nextWorkspace === code)?.closest<HTMLElement>('.na-card,.ns-resource') : null) ?? this.root.querySelector<HTMLElement>('.next-content') ?? undefined;
       const entityName = entityId && c ? c.actions.find(action=>action.id===entityId)?.name ?? c.traits.flatMap(group=>group.traits).find(trait=>trait.id===entityId)?.name ?? c.spellcasting.spells.find(spell=>spell.id===entityId)?.name ?? c.inventory.filter(item=>item.id===entityId).map(unidentifiedItemView)[0]?.name : null;
       const operationTitle = kind === 'rest' ? 'Descansos' : kind === 'hp' ? 'PG' : kind === 'prepare' ? 'Preparar conjuros' : kind === 'learn-spells' ? 'Aprender conjuros' : kind === 'edit-spells' ? 'Magia del personaje' : kind === 'edit-actions' ? 'Acciones del personaje' : kind==='inventory'&&!entityId?'Inventario del personaje': entityName ?? titles[tab];
-      const result=await this.options.workspace.open({characterId:kind==='create'?null:id,tab,purpose:kind!,mode:['edit','edit-traits','edit-actions','edit-spells','learn-spells','edit-notes','create'].includes(kind!)?'edit':'play',title:kind==='gm'?'Control de campaña':c?`${c.name} · ${operationTitle}`:'Personajes',...(entityId?{entityId}:{}),...(kind==='gm'?{gm:true,gmSection:this.section==='content'?'content' as const:this.section==='more'?'tools' as const:'encounter' as const}:{}),manual:this.manualModes.get(id??'')??null,armed:this.armed.has(id??'')},anchor);
+      const result=await this.options.workspace.open({characterId:kind==='create'?null:id,tab,purpose:kind!,mode:['edit','edit-traits','edit-actions','edit-spells','learn-spells','edit-notes','create'].includes(kind!)?'edit':'play',title:kind==='gm'?'Control de campaña':c?`${c.name} · ${operationTitle}`:'Personajes',...(entityId?{entityId}:{}),...(kind==='gm'?{gm:true,gmSection:this.section==='content'?'content' as const:'encounter' as const}:{}),manual:this.manualModes.get(id??'')??null,armed:this.armed.has(id??'')},anchor);
       if(this.stopped)return;
       await this.adoptWorkspaceResult(result);
       if(kind==='gm')await this.loadContent();
@@ -700,7 +708,7 @@ export class NextApp {
 
   private sections(): readonly (readonly [string, string])[] {
     return this.options.role === "gm"
-      ? [["combat", "Combate"], ["monsters", "Monstruos"], ["characters", "Personajes"], ["content", "Contenido"], ["notes", "Notas"], ["more", "Más"]]
+      ? [["combat", "Combate"], ["monsters", "Monstruos"], ["characters", "Personajes"], ["content", "Contenido"], ["notes", "Notas"]]
       : this.options.workspace?[["sheet","Ficha"],["actions","Acciones"],["spells","Conjuros"],["equipment","Equipo"],["notes","Notas"],["more","Más"]]:[["sheet", "Ficha"], ["turn", "Turno"], ["equipment", "Equipo"], ["notes", "Notas"], ["more", "Más"]];
   }
 
@@ -748,12 +756,12 @@ export class NextApp {
   }
 
   private gmContent(): string {
+    if(this.section==='content'&&this.options.workspace?.mountCombat)return '<div data-next-combat><p role="status">Cargando contenido de campaña…</p></div>';
     if(this.section==='monsters'&&this.options.workspace?.mountCombat)return '<div data-next-combat><p role="status">Cargando monstruos…</p></div>';
     if(this.section==='monsters')return '<h2>Monstruos</h2><p>El catálogo requiere los controles de campaña del GM.</p>';
     if(this.section==='combat'&&this.options.workspace?.mountCombat)return '<div data-next-combat><p role="status">Cargando combate de TaleSpire…</p></div>';
-    if(this.options.workspace&&['content','more'].includes(this.section))return `<h2>${this.section==='content'?'Contenido de campaña':'Campaña y herramientas'}</h2><button type="button" class="ns-operation" data-next-workspace="gm" ${this.busy?'disabled':''}>Abrir controles de campaña</button>`;
+    if(this.options.workspace&&this.section==='content')return `<h2>Contenido de campaña</h2><button type="button" class="ns-operation" data-next-workspace="gm" ${this.busy?'disabled':''}>Abrir controles de campaña</button>`;
     if (this.section === "content") return "<h2>Contenido de campaña</h2><p>La consulta y edición de monstruos, objetos, conjuros y comerciantes continúa en la interfaz actual.</p>";
-    if (this.section === "more") return "<h2>Campaña y herramientas</h2><p>Las notas del GM, tablas, biblioteca y ajustes continúan en la interfaz actual.</p>";
     const encounters = Object.values(this.snapshot?.campaign.encounters ?? {});
     const encounter = encounters.find(entry => entry.id === this.selectedEncounterId);
     return `<h2>${this.options.workspace?'Combate':'Combate guardado'}</h2>${this.options.workspace?`<button type="button" class="ns-operation" data-next-workspace="gm" ${this.busy?'disabled':''}>Gestionar combate y cola de iniciativa</button>`:'<p class="next-meta">Esta vista consulta el estado guardado. No controla ni sincroniza la cola nativa de TaleSpire.</p>'}
@@ -791,9 +799,10 @@ export class NextApp {
     const theme = this.root.ownerDocument.documentElement.dataset.v2Theme === "light" ? "light" : "dark";
     this.root.innerHTML = `<section class="next-interface" aria-busy="${this.busy}" style="${character ? uiAccentStyle(character.color, theme) : ""}">
       ${this.options.workspace?'':`<p class="next-preview-notice">${this.options.play?'Nueva · piloto de Ficha. Equipo, acciones y edición general continúan en Actual.':'Vista previa de consulta · Volvé a Actual para jugar o editar.'}</p>`}
-      ${showCharacter||!this.options.workspace?.mountCombat?`<header><h1 class="ns-sr-only">${this.options.role === "gm" ? "Control GM" : "Ficha de personaje"}</h1>${character ? characterIdentityHeader(character, characters,this.interaction()) : ""}</header>`:'<h1 class="ns-sr-only">Control GM</h1>'}
+      ${this.options.role==='gm'?this.navigation(this.sections(),false,character):''}
+      ${showCharacter?`<header><h1 class="ns-sr-only">${this.options.role === "gm" ? "Control GM" : "Ficha de personaje"}</h1>${character ? characterIdentityHeader(character, characters,this.interaction()) : ""}</header>`:'<h1 class="ns-sr-only">Control GM</h1>'}
       ${showCharacter&&character&&this.options.history?`<div class="ns-session-history" data-next-history>${this.historyControls()}</div>`:''}
-      ${this.navigation(this.sections(),false,character)}
+      ${this.options.role==='player'?this.navigation(this.sections(),false,character):''}
       ${this.busy&&!this.workspaceOpen?'<p class="next-meta" role="status">Procesando el cambio… Podés seguir consultando la ficha.</p>':''}
       ${this.contentError?`<p role="status">${escape(this.contentError)}</p>`:""}${this.message ? `<p role="status">${escape(this.message)}</p>` : ""}
       ${this.options.workspace&&this.options.role==='gm'&&this.section==='characters'?this.navigation([['sheet','Ficha'],['actions','Acciones'],['spells','Conjuros'],['equipment','Equipo'],['more','Más']],true,character):''}
@@ -874,8 +883,8 @@ export class NextApp {
   }
 
   private mountCombat(host:HTMLElement):void{
-    const label=this.section==='monsters'?'monstruos':'combate';
-    void this.options.workspace?.mountCombat?.(host,this.section==='monsters'?'monsters':'encounter').catch(error=>{
+    const label=this.section==='content'?'contenido':this.section==='monsters'?'monstruos':'combate';
+    void this.options.workspace?.mountCombat?.(host,this.section==='content'?'content':this.section==='monsters'?'monsters':'encounter').catch(error=>{
       if(this.stopped||!host.isConnected)return;
       host.innerHTML=`<p role="alert">No se pudo cargar ${label}: ${escape(error instanceof Error?error.message:String(error))}</p><button type="button" data-next-retry-combat>Reintentar ${label}</button>`;
       host.querySelector('button')!.addEventListener('click',()=>this.mountCombat(host));

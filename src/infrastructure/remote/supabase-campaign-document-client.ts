@@ -271,6 +271,7 @@ export class SupabaseCampaignDocumentClient {
       let query = this.client.from("campaign_content_entries")
         .select("campaign_id,kind,content_key,name,origin,tags,payload,revision,updated_at,deleted_at")
         .eq("campaign_id", campaignId).is("deleted_at", null);
+      if(scope!=="preparation")query=query.neq("kind","checklist");
       // Include legacy payloads without a format: SQL <> alone drops NULL values.
       if (scope === "active") query = query.or("payload->>format.is.null,payload->>format.neq.equipment-preparation");
       if (scope === "preparation") query = query.eq("kind", "equipment").eq("payload->>format", "equipment-preparation");

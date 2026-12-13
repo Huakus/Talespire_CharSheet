@@ -1,25 +1,63 @@
-:is(.next-interface,.ngm-monsters) .na-list { display:grid; gap:6px; min-width:0; }
-:is(.next-interface,.ngm-monsters) .na-card { min-width:0; padding:9px; border:1px solid var(--ui-border); border-left:3px solid var(--na-kind); border-radius:6px; background:var(--ui-bg-surface); }
-:is(.next-interface,.ngm-monsters) .na-card details { padding:0; border:0; }
-:is(.next-interface,.ngm-monsters) .na-summary { display:grid; grid-template-columns:30px minmax(0,1fr) 16px; align-items:center; gap:8px; list-style:none; cursor:pointer; }
-:is(.next-interface,.ngm-monsters) .na-summary::-webkit-details-marker { display:none; }
-:is(.next-interface,.ngm-monsters) .na-glyph { display:grid; place-items:center; width:30px; height:30px; border-radius:5px; color:var(--na-kind); background:color-mix(in srgb,var(--na-kind) 13%,var(--ui-bg-surface)); }
-:is(.next-interface,.ngm-monsters) .na-glyph svg { width:18px; height:18px; }
-:is(.next-interface,.ngm-monsters) .na-summary > svg { width:16px; height:16px; color:var(--ui-text-secondary); }
-:is(.next-interface,.ngm-monsters) .na-card details[open] .na-summary > svg { transform:rotate(180deg); }
-:is(.next-interface,.ngm-monsters) .na-name { display:grid; gap:2px; min-width:0; }
-:is(.next-interface,.ngm-monsters) .na-name strong { font-size:13px; font-weight:650; overflow-wrap:anywhere; }
-:is(.next-interface,.ngm-monsters) .na-name small { color:var(--na-kind); font-size:10px; font-weight:400; }
-:is(.next-interface,.ngm-monsters) .na-facts { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; margin:7px 0 0 38px; font-size:12px; }
-:is(.next-interface,.ngm-monsters) .na-fact { display:inline-flex; align-items:center; gap:5px; min-width:0; color:var(--ui-text-secondary); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-:is(.next-interface,.ngm-monsters) .na-fact svg { width:14px; height:14px; flex:none; }
-:is(.next-interface,.ngm-monsters) .na-fact.na-attack { color:var(--na-action); font-weight:650; }
-:is(.next-interface,.ngm-monsters) .na-fact.na-damage { color:var(--na-attack); font-weight:650; }
-:is(.next-interface,.ngm-monsters) .na-damage-type { color:var(--ui-text-secondary); font-size:10px; }
-:is(.next-interface,.ngm-monsters) .na-description { display:grid; gap:6px; margin-top:9px; padding-top:8px; border-top:1px solid var(--ui-border); font-size:12px; color:var(--ui-text-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
-:is(.next-interface,.ngm-monsters) .na-description p { margin:0; }
-:is(.next-interface,.ngm-monsters) .na-empty { padding:12px; color:var(--ui-text-secondary); text-align:center; font-size:12px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-list { display:grid; gap:6px; min-width:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card { min-width:0; padding:9px; border:1px solid var(--ui-border); border-left:3px solid var(--na-kind); border-radius:6px; background:var(--ui-bg-surface); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card details { padding:0; border:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-summary { display:grid; grid-template-columns:30px minmax(0,1fr) 16px; align-items:center; gap:8px; list-style:none; cursor:pointer; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-summary::-webkit-details-marker { display:none; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-glyph { display:grid; place-items:center; width:30px; height:30px; border-radius:5px; color:var(--na-kind); background:color-mix(in srgb,var(--na-kind) 13%,var(--ui-bg-surface)); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-glyph svg { width:18px; height:18px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-summary > svg { width:16px; height:16px; color:var(--ui-text-secondary); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card details[open] .na-summary > svg { transform:rotate(180deg); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-name { display:grid; gap:2px; min-width:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-name strong { font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-name small { color:var(--na-kind); font-size:10px; font-weight:400; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-facts { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; margin:7px 0 0 38px; font-size:12px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-fact { display:inline-flex; align-items:center; gap:5px; min-width:0; color:var(--ui-text-secondary); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-fact svg { width:14px; height:14px; flex:none; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-fact.na-attack { color:var(--na-action); font-weight:650; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-fact.na-damage { color:var(--na-attack); font-weight:650; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-damage-type { color:var(--ui-text-secondary); font-size:10px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-description { display:grid; gap:6px; margin-top:9px; padding-top:8px; border-top:1px solid var(--ui-border); font-size:12px; color:var(--ui-text-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-description p { margin:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-empty { padding:12px; color:var(--ui-text-secondary); text-align:center; font-size:12px; }
 @media (pointer:coarse) {
-  :is(.next-interface,.ngm-monsters) .na-filters button, :is(.next-interface,.ngm-monsters) .na-summary, :is(.next-interface,.ngm-monsters) .na-fact { min-height:44px; }
+  :is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-filters button, :is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-summary, :is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-fact { min-height:44px; }
 }
 
+
+/* Single source for the compact player and GM card presentation. */
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) { padding:6px 8px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) .na-summary { grid-template-columns:24px minmax(0,1fr) 14px; min-height:26px; gap:6px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) .na-glyph { width:24px; height:24px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) .na-glyph svg { width:16px; height:16px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) .na-summary > svg { width:14px; height:14px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.na-action-card,.na-compact-card) .na-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .ne-card .ne-name-line { flex-wrap:wrap; justify-content:flex-start; gap:2px 8px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .ne-card .ne-name-line > strong { min-width:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .ne-card .ne-quantity { margin-left:auto; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:4px; min-width:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card-meta > :is(.nc-tags,.ne-tags,.na-facts) { display:contents; margin:0; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card-meta .na-fact { gap:4px; font-size:12px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card-meta :is(.nc-tag,.ne-tag) { padding:1px 4px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-card-meta .ne-charges { min-width:42px; gap:2px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) :is(.nc-card,.ne-card,.na-action-card,.na-compact-card) .na-description { margin-top:6px; padding-top:6px; gap:4px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-game-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px; margin-left:auto; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) button.ns-operation { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:26px; padding:3px 6px; font-size:11px; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm,5px); color:var(--ui-text); background:var(--ui-bg-surface); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .ns-operation svg { width:15px; height:15px; }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="abjuration"] { --nc-school:light-dark(#345cab,#a7bdf6); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="divination"] { --nc-school:light-dark(#7b5607,#e2c17a); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="conjuration"] { --nc-school:light-dark(#17665b,#a0d5c8); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="enchantment"] { --nc-school:light-dark(#9b3f6c,#efa8cf); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="evocation"] { --nc-school:light-dark(#9b3b2e,#e8a394); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="illusion"] { --nc-school:var(--nc-violet); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="necromancy"] { --nc-school:light-dark(#526b29,#bdce98); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-spell-school="transmutation"] { --nc-school:light-dark(#80551e,#e0bc8c); }
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .nc-card { --na-kind:var(--nc-school); }
+
+:is(.ngm-monsters,.ngt-content,.ngc-combat){--nc-school:var(--ui-text-secondary);--nc-violet:light-dark(#7550a4,#ceb2ef);--na-attack:light-dark(#9b3b2e,#e8a394)}
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-equipment-kind="weapon"]{--na-kind:var(--na-attack)}
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-equipment-kind="armor"]{--na-kind:light-dark(#345cab,#a7bdf6)}
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-equipment-kind="consumable"]{--na-kind:light-dark(#256438,#98d6a5)}
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-equipment-kind="magic"]{--na-kind:light-dark(#7550a4,#ceb2ef)}
+:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) [data-equipment-kind="other"]{--na-kind:var(--ui-text-secondary)}
+:is(.ngm-monsters,.ngt-content,.ngc-combat) button.ns-operation.favorite-toggle[aria-pressed="true"]{color:var(--na-kind);background:color-mix(in srgb,var(--na-kind) 14%,var(--ui-bg-surface));border-color:var(--na-kind)}
+@media(pointer:coarse){:is(.next-interface,.ngm-monsters,.ngt-content,.ngc-combat) .na-compact-card :is(.na-summary,.na-fact,button.ns-operation){min-height:44px}}

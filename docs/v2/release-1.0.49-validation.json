@@ -1,0 +1,47 @@
+{
+  "version": "1.0.49",
+  "previousVersion": "1.0.48",
+  "date": "2026-12-13",
+  "typecheck": "passed",
+  "productionBuild": "passed",
+  "buildCommand": "npm run package:modio",
+  "package": "release/Talespire_CharSheet-1.0.49-modio.zip",
+  "packageSha256": "1EEC3DE85D22C7D8D006332896729885625CC25C850E193BF4568F8C807DFAF6",
+  "packageBytes": 1073480,
+  "runtimeAssets": 31,
+  "verifiedArchiveEntries": 40,
+  "resolvedLocalReferences": 124,
+  "allAssetsMatchProduction": true,
+  "allZipBytesMatchPackage": true,
+  "zipCrcVerified": true,
+  "noStalePackagedAssets": true,
+  "bothInterfacesIncluded": true,
+  "svgLicenseIncluded": true,
+  "changelogIncluded": true,
+  "releaseNotesMatchSource": true,
+  "publicInteropPreserved": true,
+  "localInteropPreserved": true,
+  "sourceHash": "ee1afc68873b5b619753ac17814384ed025cab7303805022d7e767a7c466fad4",
+  "sourceFiles": 347,
+  "buildSourceHashVerified": true,
+  "changelog": "CHANGELOG_1.0.48_TO_1.0.49.md",
+  "commitDescription": "CHANGELOG_NEXT_COMMIT.md",
+  "regressionChecks": {
+    "testFiles": 194,
+    "tests": 1817,
+    "passed": 1817,
+    "failed": 0,
+    "testCommands": [
+      "npx vitest run test/v2 --maxWorkers=2 --testTimeout=60000 --exclude test/v2/ranger-builder.test.ts",
+      "npx vitest run test/v2/ranger-builder.test.ts --maxWorkers=1 --testTimeout=60000"
+    ],
+    "note": "The previously contention-sensitive Ranger file ran in isolation first; all remaining V2 files ran together. No source test timeouts were changed."
+  },
+  "visualValidation": "not-completed",
+  "twoRealClientsValidation": "not-completed",
+  "initialEmptyBoardIssue": "no-confirmed-fix",
+  "buildWarnings": [
+    "Existing chunks larger than 500 kB"
+  ],
+  "gitDiffCheck": "passed"
+}

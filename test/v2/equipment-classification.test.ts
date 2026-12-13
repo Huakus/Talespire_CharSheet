@@ -90,7 +90,7 @@ describe("equipment tags in catalog and possessions", () => {
   it("renders Spanish labels and searches them while filters retain stable keys", async () => {
     const item = { ...normalizeEquipmentDefinition({ name: "Objeto de prueba" }), catalog: { contentKey: "a", origin: "official" as const, tags: ["es", "official", "manual_jugador", "revisar_descripcion"], revision: 0 } };
     const other = { ...normalizeEquipmentDefinition({ name: "Otra definición" }), catalog: { ...item.catalog, contentKey: "b", tags: ["es", "fuente_pendiente"] } };
-    const panel = new GmToolsPanel({} as HTMLElement, { loadGmContent: async () => ({ spells: [], equipment: [item, other], monsters: [], shops: [], checklist: [] }) }, () => undefined, () => undefined, () => undefined);
+    const panel = new GmToolsPanel({} as HTMLElement, { loadGmContent: async () => ({ spells: [], equipment: [item, other], monsters: [], shops: [] }) }, () => undefined, () => undefined, () => undefined);
     await panel.load();
     const html = panel.render("content", { noteGroups: [], randomTables: [], googleDocsUrl: "" }, "equipment");
     expect(html).toContain('data-gm-content-filter-value="manual_jugador"');

@@ -13,7 +13,7 @@ export function interfaceChoice(preferences: SymbiotePreferences, role: Interfac
 
 export function preferredInterface(preferences: SymbiotePreferences, role: InterfaceRole = "player"): InterfaceVersion {
   const choice = interfaceChoice(preferences, role);
-  return choice === "default" ? role === "gm" ? "classic" : "next" : choice;
+  return choice === "default" ? "next" : choice;
 }
 
 /** Recovery overrides only the presentation, never the campaign or permissions. */

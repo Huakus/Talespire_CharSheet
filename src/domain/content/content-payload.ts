@@ -3,7 +3,7 @@ import { MonsterSpellcastingSchema } from "../monsters/monster-spellcasting-mode
 import type { SpellDefinition } from "../character/character-spell-model";
 import { CharacterInventoryItemV2Schema, CharacterInventoryItemFieldsSchema } from "../character/character-inventory-model";
 import type { EquipmentCatalogDraft } from "../equipment/equipment-catalog";
-import { GmChecklistItemSchema, type GmChecklistItem, type GmShop } from "../gm/gm-global-content";
+import { type GmShop } from "../gm/gm-global-content";
 import { normalizeMerchantInteraction } from "../commerce/merchant-interaction";
 import type { MonsterDefinition } from "../monsters/monster-catalog";
 import {
@@ -129,7 +129,8 @@ export const ShopContentPayloadSchema = ContentPayloadMetadataSchema.extend({
 
 export const ChecklistContentPayloadSchema = ContentPayloadMetadataSchema.extend({
   kind: z.literal("checklist"),
-  ...GmChecklistItemSchema.shape,
+  // Read compatibility for archived rows; no checklist commands or serializers remain.
+  id:z.string().min(1),text:z.string().min(1),checked:z.boolean(),
 });
 
 export const CampaignContentPayloadSchema = z.discriminatedUnion("kind", [
@@ -198,8 +199,4 @@ export function serializeShopContentPayload(value: GmShop): Record<string, unkno
     ...definition,
     interactions: normalizeMerchantInteraction(value.interactions),
   });
-}
-
-export function serializeChecklistContentPayload(value: GmChecklistItem): Record<string, unknown> {
-  return ChecklistContentPayloadSchema.parse({ ...metadata("checklist"), ...value });
 }

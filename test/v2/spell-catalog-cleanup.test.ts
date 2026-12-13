@@ -66,7 +66,7 @@ describe("single-source catalog and retained character versions",() => {
   });
   it("makes old cards read-only and does not offer arbitrary source tags in the editor",async()=>{
     const old=retained({ ...PHB_SPELLS.light!,name: "Luz anterior" });
-    const panel=new GmToolsPanel({} as HTMLElement,{ loadGmContent: async()=>({ spells:[old],equipment:[],monsters:[],shops:[],checklist:[] }) },()=>undefined,()=>undefined,()=>undefined);
+    const panel=new GmToolsPanel({} as HTMLElement,{ loadGmContent: async()=>({ spells:[old],equipment:[],monsters:[],shops:[] }) },()=>undefined,()=>undefined,()=>undefined);
     await panel.load();
     const view=panel as unknown as { renderSpellCard(s: SpellDefinition):string;renderSpellForm(s: SpellDefinition|null):string };
     const html=view.renderSpellCard(old);

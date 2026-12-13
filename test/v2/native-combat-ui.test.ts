@@ -105,7 +105,7 @@ describe("native combat UI", () => {
     item.features = [{ id: "itf_11111111111111111111111111111111", order: 0, kind: "action", name: "Descarga", description: "El objetivo debe estar a la vista.", active: false, toggleable: false, showInActions: true, chargeCost: 1, uses: { current: 2, maximum: 3, reset: "dawn" }, rolls: [{ label: "Impacto", expression: "1d20+5", mode: "advantage" }], bonuses: [] }];
     const npc = normalizeMonsterDefinition({ Id: "merchant", Name: "Mercader", Inventory: [item] });
     const save = vi.fn(async () => undefined);
-    const f = await setup({ loadGmContent: async () => ({ spells: [], equipment: [], monsters: [npc], shops: [{ name: "Tienda", npcId: npc.id, categories: {} }], checklist: [] }), saveCustomMonster: save });
+    const f = await setup({ loadGmContent: async () => ({ spells: [], equipment: [], monsters: [npc], shops: [{ name: "Tienda", npcId: npc.id, categories: {} }] }), saveCustomMonster: save });
     f.root.querySelector<HTMLButtonElement>('[data-gm-section="content"]')!.click();
     f.root.querySelector<HTMLButtonElement>('[data-gm-content-kind="shop"]')!.click();
     f.root.querySelector<HTMLButtonElement>('[data-gm-edit="shop"]')!.click();
@@ -122,7 +122,7 @@ describe("native combat UI", () => {
   it("rolls campaign monster spells with the selected level and keeps that level after an attack", async () => {
     const monster = normalizeMonsterDefinition({ Id: "goblin", Name: "Goblin", Spells: ["Rayo propio"], spellcasting: { ability: "intelligence", attackBonus: 6, saveDc: 14, casterLevel: 5 } });
     const spell = normalizeSpellDefinition({ name: "Rayo propio", level: 1, attackType: "attack", damageExpression: "2d6", upcastDamageExpression: "1d6", description: "Una descripción completa.", higherLevels: "Un dado por nivel." });
-    const f = await setup({ monsters: [monster], loadGmContent: async () => ({ spells: [spell], equipment: [], monsters: [monster], shops: [], checklist: [] }) });
+    const f = await setup({ monsters: [monster], loadGmContent: async () => ({ spells: [spell], equipment: [], monsters: [monster], shops: [] }) });
     const card = () => f.cards()[0]!.querySelector<HTMLElement>('[data-monster-spell]')!;
     const level = card().querySelector<HTMLSelectElement>('[data-monster-spell-level]')!;
     level.value = "3"; level.dispatchEvent(new Event("change", { bubbles: true }));

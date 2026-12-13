@@ -1,6 +1,20 @@
 # Changelog
 
-Changes to Talespire CharSheet from **1.0.29 through 1.0.48**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+Changes to Talespire CharSheet from **1.0.29 through 1.0.49**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+
+## 1.0.49 — 2026-12-13
+
+- Made Nueva the default interface for GMs as well as players, preserving explicit per-role choices, guarded switching and Traditional recovery.
+- Aligned GM character selection with the player sheet's name selector and hid character selection outside character sections, including combat and the offline prototype.
+- Exposed combat association, creature editing and character-sheet navigation directly in expanded participants. Moved extra stats into the detail, kept one participant expanded, removed combat Defenses and kept player conditions read-only.
+- Cleared stale section/character notifications on navigation while retaining message history, including the prototype's lingering condition notices.
+- Moved the GM's main section navigation above the character selector and removed its global More menu, preserving character-specific secondary sections.
+- Removed Checklist, Tables, Travel and Jump, the NPC generator, References and Google Docs from both interfaces, including dedicated UI logic, checklist commands and remote loading. Kept read compatibility for historical campaign data without migration or deletion.
+- Shared the player's compact card structure and styles across GM Content, Monsters and Combat, including semantic colors, expandable identities, metadata and aligned icon controls.
+- Integrated Nueva GM Content into the main page with dedicated Spells, Items and Merchants catalogs, common filters and contextual counts, compact expandable cards and complete shared editors.
+- Preserved searches, filter preferences, drafts and equipment preparation while navigating or filtering. Retained shared catalog commands, confirmed deletion, one GM controller and pending-dice/interface protections.
+- Updated the offline canonical prototype and added regression coverage for GM catalog workflows, stable search inputs, draft guards and shared command bindings.
+- Included the [English release notes for 1.0.48 → 1.0.49](docs/v2/CHANGELOG_1.0.48_TO_1.0.49.md).
 
 ## 1.0.48 — 2026-12-13
 

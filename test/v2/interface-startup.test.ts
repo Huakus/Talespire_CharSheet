@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); delete window.TS; delete window.__taleSpireCallbacks; document.body.replaceChildren(); localStorage.clear(); });
 
 describe("interface routing in the shared startup", () => {
-  it.each([['gm','classic'],['player','next']] as const)('defaults native %s to %s after resolving the role',async(role,version)=>{
+  it.each([['gm','next'],['player','next']] as const)('defaults native %s to %s after resolving the role',async(role,version)=>{
     mocks.role.mockResolvedValue(role);window.TS={localStorage:{campaign:{getBlob:async()=>null,setBlob:vi.fn()}},clients:{whoAmI:async()=>({}),getMoreInfo:async()=>[]}};
     await import('../../src/main');window.onStateChangeEvent!({kind:'hasInitialized'});
     await vi.waitFor(()=>expect(role==='gm'?mocks.gmStart:mocks.playerStart).toHaveBeenCalledOnce());
@@ -47,10 +47,10 @@ describe("interface routing in the shared startup", () => {
   });
   it('waits for the native role and respects its separate explicit choice',async()=>{
     let release!:(role:string)=>void;mocks.role.mockImplementationOnce(()=>new Promise<string>(resolve=>release=resolve));
-    localStorage.setItem('talespire-charsheet:v2:preference:interface-version:gm','next');localStorage.setItem('talespire-charsheet:v2:preference:interface-version:player','classic');
+    localStorage.setItem('talespire-charsheet:v2:preference:interface-version:gm','classic');localStorage.setItem('talespire-charsheet:v2:preference:interface-version:player','next');
     window.TS={localStorage:{campaign:{getBlob:async()=>null,setBlob:vi.fn()}},clients:{whoAmI:async()=>({}),getMoreInfo:async()=>[]}};
     await import('../../src/main');window.onStateChangeEvent!({kind:'hasInitialized'});expect(mocks.loadViews).not.toHaveBeenCalled();
-    release('gm');await vi.waitFor(()=>expect(mocks.gmStart).toHaveBeenCalledOnce());expect(mocks.loadViews).toHaveBeenCalledExactlyOnceWith('next');
+    release('gm');await vi.waitFor(()=>expect(mocks.gmStart).toHaveBeenCalledOnce());expect(mocks.loadViews).toHaveBeenCalledExactlyOnceWith('classic');
   });
   it('waits for the player view to save before applying a choice, and leaves preference unchanged on failure',async()=>{
     const save=vi.fn(async()=>false);mocks.createPlayer.mockReturnValue({start:mocks.playerStart,stop:vi.fn(),savePendingChanges:save});

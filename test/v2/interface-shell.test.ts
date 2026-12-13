@@ -16,15 +16,16 @@ function shell(role:InterfaceRole='gm',current:'classic'|'next'='classic',prefer
  return {root,navigate,beforeChange,select,choose,apply,...mounted};
 }
 describe('role-specific interface selection',()=>{
- it('defaults to Traditional for GM and Nueva for players, with independent overrides and reset',()=>{
-  const p=new SymbiotePreferences(localStorage);expect(preferredInterface(p,'gm')).toBe('classic');expect(preferredInterface(p,'player')).toBe('next');
-  saveInterfacePreference(p,'next','gm');saveInterfacePreference(p,'classic','player');expect(preferredInterface(p,'gm')).toBe('next');expect(preferredInterface(p,'player')).toBe('classic');
-  saveInterfacePreference(p,'default','player');expect(preferredInterface(p,'player')).toBe('next');expect(preferredInterface(p,'gm')).toBe('next');
+ it('defaults both roles to Nueva, with independent overrides and reset',()=>{
+  const p=new SymbiotePreferences(localStorage);expect(preferredInterface(p,'gm')).toBe('next');expect(preferredInterface(p,'player')).toBe('next');
+  saveInterfacePreference(p,'classic','gm');saveInterfacePreference(p,'classic','player');expect(preferredInterface(p,'gm')).toBe('classic');expect(preferredInterface(p,'player')).toBe('classic');
+  saveInterfacePreference(p,'default','player');expect(preferredInterface(p,'player')).toBe('next');expect(preferredInterface(p,'gm')).toBe('classic');
+  saveInterfacePreference(p,'default','gm');expect(preferredInterface(p,'gm')).toBe('next');expect(startupInterface(p,'?ui=classic','gm')).toBe('classic');
  });
  it('preserves legacy explicit choices but lets each role return to its own default',()=>{
   const p=new SymbiotePreferences(localStorage);localStorage.setItem(prefix,'classic');expect(preferredInterface(p,'player')).toBe('classic');
   saveInterfacePreference(p,'default','player');expect(preferredInterface(p,'player')).toBe('next');expect(preferredInterface(p,'gm')).toBe('classic');
-  localStorage.setItem(prefix+':gm','unknown');expect(preferredInterface(p,'gm')).toBe('classic');expect(startupInterface(p,'?ui=classic','player')).toBe('classic');
+  localStorage.setItem(prefix+':gm','unknown');expect(preferredInterface(p,'gm')).toBe('next');expect(startupInterface(p,'?ui=classic','player')).toBe('classic');
  });
  it('prepares a choice without touching the editor, then saves and applies it on request',async()=>{
   localStorage.setItem('campaign-test','keep');const s=shell();s.root.innerHTML='<input value="Borrador">';s.choose('next');
@@ -51,7 +52,7 @@ describe('role-specific interface selection',()=>{
   const url=new URL(s.navigate.mock.calls[0]![0]);expect(url.searchParams.has('ui')).toBe(false);expect(url.searchParams.get('other')).toBe('keep');expect(url.hash).toBe('#anchor');
  });
  it('updates the selector when the role is resolved and disables apply until ready',()=>{
-  const s=shell();s.setReady(false);s.setContext('player','next');expect(document.querySelector('.interface-shell summary')!.textContent).toBe('Interfaz: Nueva');expect(s.select.options[0]!.textContent).toContain('jugador: Nueva');
+  const s=shell();expect(s.select.options[0]!.textContent).toContain('GM: Nueva');s.setReady(false);s.setContext('player','next');expect(document.querySelector('.interface-shell summary')!.textContent).toBe('Interfaz: Nueva');expect(s.select.options[0]!.textContent).toContain('jugador: Nueva');
   s.apply();expect(s.beforeChange).not.toHaveBeenCalled();s.setReady(true);expect(document.querySelector<HTMLButtonElement>('[data-interface-apply]')!.disabled).toBe(false);
  });
  it('recognizes unsaved legacy form controls, including multi-selects, without treating filters as drafts',()=>{

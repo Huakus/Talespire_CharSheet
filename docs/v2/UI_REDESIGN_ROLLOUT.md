@@ -1,5 +1,42 @@
 # Convivencia y transición entre interfaces
 
+Entrega 1.0.49 · 2026-12-13: paquete mod.io local con ambas interfaces y sólo
+los recursos del manifiesto actual. Cambios desde 1.0.48 en notas inglesas;
+preferencias explícitas, borradores y operaciones pendientes conservan sus
+guardas. Integridad, pruebas y próxima revisión real en continuidad.
+
+Política vigente · 2026-12-13: Nueva por defecto para GM y jugadores, por pedido
+explícito del usuario. Una elección local existente sigue prevaleciendo; cada
+rol conserva su preferencia. «Predeterminada» restaura Nueva para ambos roles.
+Aplicar ahora conserva guardas de borradores/dados y la recuperación Tradicional
+sigue disponible. Las políticas anteriores quedan como antecedentes históricos.
+
+GM / selección y combate · 2026-12-13: se alinea la maqueta con la ficha directa
+por combo y se oculta la identidad del personaje fuera de sus secciones.
+Asociación, editar criatura y abrir ficha quedan accesibles al expandir el
+participante, con un solo detalle abierto. Condiciones del personaje de consulta
+y Defensas retiradas del combate. Los comandos de criatura, borradores, dados,
+orden y turno se conservan. Avisos anteriores se limpian al navegar sin quitar
+el historial. Validación y siguiente revisión en el documento de continuidad.
+
+GM / simplificación y tarjetas · 2026-12-13: menú principal sobre el selector
+de personaje y eliminación de Más general. Checklist, Tablas, Viaje y salto,
+generador de PNJ, Referencias y Google Docs se retiran de ambas interfaces con
+sus subsistemas exclusivos. Los formatos históricos siguen siendo legibles,
+sin migración ni eliminación de registros. Contenido, Monstruos y Combate usan
+la presentación compacta compartida con el jugador. Se mantienen Más del
+personaje, comandos, borradores, dados y preferencias de interfaz por rol.
+Pasaron 331 pruebas, TypeScript y build; revisión visual en TaleSpire pendiente.
+Próxima adaptación: Notas compartidas/privadas y Campaña/Biblioteca.
+
+GM / Contenido · 2026-12-13: Conjuros, Objetos y Comerciantes se integran
+en la página de Nueva con buscador, criterios compartidos, cantidades cruzadas,
+reglas desplegables y editores completos. Se reutilizan `GmApp` y `GmToolsPanel`
+sin duplicar comandos; filtros locales mantienen buscador y preparación
+conectados. Borradores y dados siguen protegidos; Tradicional conserva su vista.
+Prototipo canónico actualizado. Comprobaciones en continuidad; siguiente bloque:
+Notas compartidas/privadas del GM, seguido de Campaña/Biblioteca.
+
 Entrega 1.0.48 · 2026-12-13: build y paquete mod.io consolidados con los
 cambios de rendimiento, filtros, aprendizaje, historial, secciones y GM.
 Changelog de release y descripción del commit en inglés actualizados.
@@ -164,7 +201,7 @@ siendo sintético y offline, con regresión del botón. Los límites y revisión
 en [continuidad](UI_REDESIGN_PROGRESS.md). Se mantienen los valores por rol y
 la elección local explícita.
 
-Política vigente · 2026-11-27: Tradicional (Actual) para GM y Nueva para jugadores
+Política anterior · 2026-11-27: Tradicional (Actual) para GM y Nueva para jugadores
 por defecto, con rol resuelto antes de cargar la vista. Una elección explícita
 local prevalece; las preferencias se separan por rol y «Predeterminada» restaura
 el valor del rol, incluso si había una elección antigua. El control superior

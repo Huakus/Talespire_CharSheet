@@ -1,5 +1,41 @@
 # Rediseño de la interfaz del symbiote
 
+Entrega 1.0.49 · 2026-12-13: versión y paquete local con los cambios desde
+1.0.48 de Contenido GM, tarjetas, navegación, combate, retiro de herramientas y
+Nueva predeterminada. Changelog de versión y descripción del commit en inglés
+actualizados. Integridad, regresión y siguiente revisión en continuidad.
+
+Predeterminada · 2026-12-13: por pedido del usuario, Nueva es la predeterminada
+para GM y jugadores. Las elecciones explícitas locales siguen prevaleciendo y
+se mantienen separadas por rol. Se actualizan selector, arranque y prototipo;
+recuperación Tradicional y guardas de cambio se conservan. Las referencias
+anteriores a Tradicional por defecto para GM son históricas.
+
+GM / selección y combate · 2026-12-13: Personajes abre la ficha con el combo
+de nombre, sin lista inicial; Combate no muestra ese selector. Acciones de
+asociación, edición y apertura de ficha directamente en el detalle, sin Gestión.
+Sólo se expande un participante; estados/estadísticas extra dentro del detalle,
+personajes de consulta y sin Defensas en combate. Nueva y prototipo alineados;
+se limpian avisos anteriores al navegar. Validaciones en continuidad. Siguiente
+bloque: revisión en TaleSpire y Notas compartidas/privadas del GM.
+
+GM / simplificación y tarjetas · 2026-12-13: navegación principal por encima
+del selector de personaje. Se elimina Más general con Checklist, Tablas, Viaje
+y salto, generador de PNJ, Referencias y Google Docs, además de su lógica
+exclusiva. Sólo se conserva compatibilidad con archivos históricos. Contenido,
+Monstruos y Combate comparten los estilos compactos del jugador; prototipo
+canónico actualizado. Pasaron 331 pruebas, TypeScript y build. Falta revisión
+visual en TaleSpire. Siguiente bloque: Notas compartidas/privadas y luego
+Campaña/Biblioteca; las herramientas retiradas quedan fuera del plan.
+
+GM / Contenido · 2026-12-13: Conjuros, Objetos y Comerciantes se integran
+en la página de Nueva con buscador, criterios compartidos, cantidades cruzadas,
+reglas desplegables y editores completos. Se reutilizan `GmApp` y `GmToolsPanel`
+sin duplicar comandos; filtros locales mantienen buscador y preparación
+conectados. Borradores y dados siguen protegidos; Tradicional conserva su vista.
+Prototipo canónico actualizado. Comprobaciones en continuidad; siguiente bloque:
+Notas compartidas/privadas del GM, seguido de Campaña/Biblioteca.
+
 Entrega 1.0.48 · 2026-12-13: build y paquete mod.io consolidados con los
 cambios de rendimiento, filtros, aprendizaje, historial, secciones y GM.
 Changelog de release y descripción del commit en inglés actualizados.

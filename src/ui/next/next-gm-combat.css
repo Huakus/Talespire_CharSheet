@@ -1,3 +1,4 @@
+@import './next-list-cards.css';
 @import './next-pets.css';
 @import '../design-system/damage-types.css';
 /* Keep inherited Nueva colors above the legacy host theme, including its light variant. */
@@ -104,9 +105,8 @@
 .ngc-combat .gm-combat-name-editor input { width:100%; }
 .ngc-combat .gm-combat-name-editor button { font-size:11px; }
 .ngc-combat .gm-combatant-control-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:6px; }
-.ngc-combat .gm-combat-binding { display:block; position:static; padding:0; margin:0; }
-.ngc-combat .gm-combat-binding>div { display:grid; position:static; inset:auto; width:auto; min-width:0; padding:6px 0; background:transparent; border:0; box-shadow:none; gap:5px; }
-.ngc-combat .gm-combat-binding button { font-size:11px; }
+.ngc-actor-actions { display:flex; flex-wrap:wrap; gap:4px; padding-top:7px; }
+.ngc-combat .ngc-actor-actions button { font-size:11px; min-height:26px; padding:3px 6px; background:var(--ui-bg-surface); }
 .ngc-binding-meta { display:grid; gap:4px; color:var(--ui-text-secondary); font-size:10px; }
 .ngc-combat .gm-combatant-binding-labels { display:grid; gap:2px; }
 .ngc-combat .gm-combat-association-picker { padding:8px; border:1px solid var(--ui-border); border-radius:5px; background:var(--ui-bg-surface); }
@@ -125,3 +125,7 @@
 .ns-tooltip { position:fixed; z-index:2147483000; max-width:min(340px,calc(100vw - 20px)); padding:8px; border:1px solid var(--ui-border); border-radius:5px; color:var(--ui-text); background:var(--ui-bg-surface); box-shadow:0 5px 20px #0005; white-space:pre-line; pointer-events:none; font:12px/1.45 system-ui,sans-serif; }
 @container(max-width:360px) { .ngc-combat .ngc-tabs>button { flex-direction:column; gap:2px; } .ngc-combat .ngc-header-stats { gap:4px; } .ngc-combat .gm-combat-health-actions { grid-template-columns:repeat(3,minmax(0,1fr)); } .ngc-combat .gm-combat-health-actions input { grid-column:1/-1; } }
 @media(pointer:coarse) { .ngc-combat button,.ngc-combat summary,.ngc-combat .ngc-toolbar details>summary,.ngc-combat .gm-combat-initiative button,.ngc-combat .ngc-tabs>button { min-height:44px; height:auto; } .ngc-combat .ngc-toolbar button { width:44px; } }
+
+.ngc-combat .ngc-actor.na-card{--na-kind:var(--ui-text-secondary);padding:0;border-left:3px solid var(--na-kind)}
+.ngc-combat .ngc-actor.na-card.active{--na-kind:var(--ui-accent);box-shadow:none}
+.ngc-combat .ngc-actor.na-card>.ngc-summary{padding:6px 8px;gap:6px}

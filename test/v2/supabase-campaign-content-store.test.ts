@@ -98,6 +98,7 @@ describe("Supabase campaign content store", () => {
     const client = new SupabaseCampaignDocumentClient(sdk);
     await client.listCampaignContent(campaignId, "active");
     await client.listCampaignContent(campaignId, "preparation");
+    expect(urls[0]!.searchParams.get("kind")).toBe("neq.checklist");
     expect(urls[0]!.searchParams.get("or")).toBe("(payload->>format.is.null,payload->>format.neq.equipment-preparation)");
     expect(urls[1]!.searchParams.get("payload->>format")).toBe("eq.equipment-preparation");
     expect(urls[1]!.searchParams.get("kind")).toBe("eq.equipment");
@@ -244,6 +245,7 @@ describe("Supabase campaign content store", () => {
     const builder = {
       select() { return this; },
       eq() { return this; },
+      neq() { return this; },
       is() { return this; },
       order() { return this; },
       range(from: number, to: number) {
@@ -271,7 +273,7 @@ describe("Supabase campaign content store", () => {
       deleted_at: null,
     }];
     const builder = {
-      select() { return this; }, eq() { return this; }, is() { return this; }, order() { return this; },
+      select() { return this; }, neq() { return this; }, eq() { return this; }, is() { return this; }, order() { return this; },
       range() { return Promise.resolve({ data: rows, error: null }); },
     };
 
@@ -397,7 +399,7 @@ describe("Supabase campaign content store", () => {
     expect(loaded.equipment).toEqual([]);
     expect(loaded.monsters.map((monster) => monster.name)).toEqual(["Oso"]);
     expect(loaded.shops.map((shop) => shop.name)).toEqual(["La Posta"]);
-    expect(loaded.checklist).toEqual([]);
+    expect(loaded).not.toHaveProperty("checklist");
   });
 
   it("marks new GM content as Spanish", async () => {
@@ -520,4 +522,12 @@ describe("Supabase campaign content store", () => {
     expect(loaded.shops[0]?.interactions).toMatchObject({ commissionPercent: 15, fundsCopper: 5_000 });
   });
 
+});
+
+
+it('does not load or expose archived checklist rows or retain checklist commands',async()=>{
+ const retired=entry({kind:'checklist',contentKey:'gm:checklist:old',name:'Archived task',origin:'gm',tags:['es'],payload:{id:'old',text:'Archived task',checked:false}});
+ const client={listCampaignContent:async()=>[retired]} as unknown as SupabaseCampaignDocumentClient;
+ const store=new SupabaseCampaignContentStore(client,campaignId),loaded=await store.load();
+ expect(loaded).not.toHaveProperty('checklist');expect(store.captureLoadedEntries()).toEqual([]);expect('saveChecklistItem' in store).toBe(false);expect('deleteChecklistItem' in store).toBe(false);
 });

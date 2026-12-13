@@ -1,6 +1,6 @@
 import type { SpellDefinition } from "../../domain/character/character-spell-model";
 import { normalizeEquipmentDefinition, type EquipmentCatalogDraft } from "../../domain/equipment/equipment-catalog";
-import { normalizeChecklistItem, normalizeShop, type GmChecklistItem, type GmShop } from "../../domain/gm/gm-global-content";
+import { normalizeShop, type GmShop } from "../../domain/gm/gm-global-content";
 import { normalizeMonsterDefinition, type MonsterDefinition } from "../../domain/monsters/monster-catalog";
 import { normalizeSpellDefinition } from "../../domain/spells/spell-catalog";
 import { spellSourceTag } from "../../domain/spells/spell-source";
@@ -11,7 +11,6 @@ import { EquipmentPreparationPayloadSchema, preparationFromOriginals, isEquipmen
 import { captureEquipmentSource, verifyEquipmentSource } from "../../domain/equipment/equipment-recovery";
 import { relatedEquipmentKeys } from "../../domain/equipment/equipment-candidates";
 import {
-  serializeChecklistContentPayload,
   serializeEquipmentContentPayload,
   serializeMonsterContentPayload,
   parseCampaignContentPayload,
@@ -100,7 +99,7 @@ export class SupabaseCampaignContentStore {
   async load(): Promise<CampaignContent> {
     if (this.entries === null) {
       this.loadingEntries ??= this.client.listCampaignContent(this.campaignId, "active");
-      try { this.entries = await this.loadingEntries; }
+      try { this.entries = (await this.loadingEntries).filter(entry=>entry.kind!=="checklist"); }
       finally { this.loadingEntries = null; }
     }
     const active = this.entries.filter((entry) => !isEquipmentPreparationPayload(entry.payload));
@@ -192,10 +191,7 @@ export class SupabaseCampaignContentStore {
   }
   deleteShop(key: string): Promise<void> { return this.deleteByName("shop", key); }
 
-  async saveChecklistItem(item: GmChecklistItem): Promise<void> {
-    await this.savePlain("checklist", item.text, serializeChecklistContentPayload(item), item.id, `gm:checklist:${item.id}`);
-  }
-  deleteChecklistItem(key: string): Promise<void> { return this.deleteByKeyOrName("checklist", `gm:checklist:${key}`, key); }
+
 
   async executeMerchantTrade(command: CampaignMerchantTradeCommand): Promise<void> {
     const entries = (await this.currentEntries()).filter(isSpanishCampaignContent);
@@ -255,12 +251,11 @@ export class SupabaseCampaignContentStore {
       ...(equipmentPreparationIssues.length ? { equipmentPreparationIssues } : {}),
       monsters,
       shops: baseShops,
-      checklist: spanishEntries.filter((entry) => entry.kind === "checklist").flatMap((entry) => { try { const value = parseCampaignContentPayload(entry.kind, entry.payload); return [normalizeChecklistItem(String(value.id ?? entry.contentKey.replace(/^.*:/, "")), value)]; } catch { return []; } }),
     };
   }
 
   private async currentEntries(): Promise<RemoteCampaignContentEntry[]> {
-    if (this.entries === null) this.entries = await this.client.listCampaignContent(this.campaignId, "active");
+    if (this.entries === null) this.entries = (await this.client.listCampaignContent(this.campaignId, "active")).filter(entry=>entry.kind!=="checklist");
     return this.entries;
   }
 
@@ -283,7 +278,7 @@ export class SupabaseCampaignContentStore {
     });
   }
 
-  private async savePlain(kind: Extract<CampaignContentKind, "shop" | "checklist">, name: string, payload: Record<string, unknown>, previousKey: string | null, forcedKey?: string, requestedTags?: string[]): Promise<void> {
+  private async savePlain(kind: Extract<CampaignContentKind, "shop">, name: string, payload: Record<string, unknown>, previousKey: string | null, forcedKey?: string, requestedTags?: string[]): Promise<void> {
     const entries = (await this.currentEntries()).filter(isSpanishCampaignContent);
     const existing = entries.find((entry) => entry.kind === kind && (entry.contentKey === forcedKey || normalizedName(entry.name) === normalizedName(previousKey ?? name)));
     await this.persist({

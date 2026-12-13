@@ -256,15 +256,6 @@ html[data-v2-theme="light"] .next-interface .na-actions { --na-attack:#9b3b2e; -
 /* Spell schools identify the rule; preparation and resource state have their own colors. */
 .next-interface .nc-spells { --nc-magic:#a7bdf6; --nc-green:#98d6a5; --nc-violet:#ceb2ef; --nc-school:var(--ui-text-secondary); --na-kind:var(--nc-magic); }
 html[data-v2-theme="light"] .next-interface .nc-spells { --nc-magic:#345cab; --nc-green:#256438; --nc-violet:#7550a4; }
-.next-interface [data-spell-school="abjuration"] { --nc-school:light-dark(#345cab,#a7bdf6); }
-.next-interface [data-spell-school="divination"] { --nc-school:light-dark(#7b5607,#e2c17a); }
-.next-interface [data-spell-school="conjuration"] { --nc-school:light-dark(#17665b,#a0d5c8); }
-.next-interface [data-spell-school="enchantment"] { --nc-school:light-dark(#9b3f6c,#efa8cf); }
-.next-interface [data-spell-school="evocation"] { --nc-school:light-dark(#9b3b2e,#e8a394); }
-.next-interface [data-spell-school="illusion"] { --nc-school:var(--nc-violet); }
-.next-interface [data-spell-school="necromancy"] { --nc-school:light-dark(#526b29,#bdce98); }
-.next-interface [data-spell-school="transmutation"] { --nc-school:light-dark(#80551e,#e0bc8c); }
-.next-interface .nc-card { --na-kind:var(--nc-school); }
 .next-interface .nc-spells svg { color:inherit; }
 .next-interface .nc-pools { display:flex; flex-wrap:wrap; gap:5px; }
 .next-interface .nc-pool { display:grid; grid-template-columns:auto auto; align-items:center; gap:4px 10px; min-width:68px; padding:6px 8px; border:1px solid color-mix(in srgb,var(--nc-magic) 45%,var(--ui-border)); border-radius:5px; color:var(--nc-magic); background:color-mix(in srgb,var(--nc-magic) 8%,var(--ui-bg-surface)); font-size:11px; font-variant-numeric:tabular-nums; }
@@ -336,21 +327,6 @@ html[data-v2-theme="light"] .next-interface .nc-spells { --nc-magic:#345cab; --n
 .next-interface .nc-card button.nc-school { padding:0; border:0; }
 .next-interface .na-action-card svg { color:inherit; }
 .next-interface .na-actions > .na-list { gap:4px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) { padding:6px 8px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) .na-summary { grid-template-columns:24px minmax(0,1fr) 14px; min-height:26px; gap:6px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) .na-glyph { width:24px; height:24px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) .na-glyph svg { width:16px; height:16px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) .na-summary > svg { width:14px; height:14px; }
-.next-interface :is(.nc-card,.na-action-card) .na-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; }
-.next-interface .ne-card .ne-name-line { flex-wrap:wrap; justify-content:flex-start; gap:2px 8px; }
-.next-interface .ne-card .ne-name-line > strong { min-width:0; }
-.next-interface .ne-card .ne-quantity { margin-left:auto; }
-.next-interface .na-card-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:4px; min-width:0; }
-.next-interface .na-card-meta > :is(.nc-tags,.ne-tags,.na-facts) { display:contents; margin:0; }
-.next-interface .na-card-meta .na-fact { gap:4px; font-size:12px; }
-.next-interface .na-card-meta :is(.nc-tag,.ne-tag) { padding:1px 4px; }
-.next-interface .na-card-meta .ne-charges { min-width:42px; gap:2px; }
-.next-interface :is(.nc-card,.ne-card,.na-action-card) .na-description { margin-top:6px; padding-top:6px; gap:4px; }
 @media (pointer:coarse) {
   .next-interface .nc-card .na-summary { grid-template-columns:44px minmax(0,1fr) 14px; }
   .next-interface .nc-card button.nc-school { width:44px; height:44px; }
@@ -358,9 +334,6 @@ html[data-v2-theme="light"] .next-interface .nc-spells { --nc-magic:#345cab; --n
   .next-interface .na-card-meta :is(.na-fact,.nc-tag,.ne-tag,.ne-charges) { min-height:44px; }
 }
 
-.next-interface .na-game-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px; margin-left:auto; }
-.next-interface button.ns-operation { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:26px; padding:3px 6px; font-size:11px; }
-.next-interface .ns-operation svg { width:15px; height:15px; }
 .next-interface .ns-character-sections { padding-block:4px; }
 .next-interface .ns-character-sections button { padding:5px 7px; font-size:12px; }
 .next-interface button.ns-condition { min-height:36px; padding:4px; }

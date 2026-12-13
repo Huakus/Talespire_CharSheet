@@ -214,8 +214,6 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
         deleteCustomEquipment: (key) => campaignContent.deleteEquipment(key),
         saveShop: (shop, previousKey) => campaignContent.saveShop(shop, previousKey),
         deleteShop: (key) => campaignContent.deleteShop(key),
-        saveChecklistItem: (item) => campaignContent.saveChecklistItem(item),
-        deleteChecklistItem: (key) => campaignContent.deleteChecklistItem(key),
       } : {}),
       saveGmWorkspace: (workspace, checksum) => gmWorkspace.save(workspace, checksum),
       ...(collaboration ? {

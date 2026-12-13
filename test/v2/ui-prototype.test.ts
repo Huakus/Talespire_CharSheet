@@ -92,7 +92,7 @@ it('previews progression levels, filtering, jumping and disclosure without openi
 it('reviews role defaults and independent local interface choices without changing the running app',()=>{
   const menu=()=>browser.document.querySelector('.ic-interface-menu')!;
   expect(menu().textContent).toContain('jugador: Nueva');change('[name="interface"]','classic');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');
-  change('#ic-review-role','gm');expect(menu().textContent).toContain('GM: Tradicional');change('[name="interface"]','next');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');
+  change('#ic-review-role','gm');expect(menu().textContent).toContain('GM: Nueva');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');change('[name="interface"]','classic');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');change('[name="interface"]','default');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');
   change('#ic-review-role','player');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Tradicional');change('[name="interface"]','default');click('apply-interface');expect(menu().querySelector('summary')!.textContent).toBe('Interfaz: Nueva');expect(network).not.toHaveBeenCalled();
 });
 
@@ -532,7 +532,7 @@ describe("standalone redesign prototype", () => {
     for (const route of ["encounter", "roster", "content", "lore"]) {
       click("route:" + route); expectLocalDrawings();
     }
-    click("route:more"); click("route:tools"); expectLocalDrawings();
+    expect(browser.document.querySelector('nav[aria-label="Navegación principal"] [data-action="route:more"]')).toBeNull();
     expect(network).not.toHaveBeenCalled();
   });
 
@@ -945,4 +945,67 @@ it('expands the section menu in place and collapses it when choosing a secondary
   click('route:more');click('route:character-notes');const note=browser.document.querySelector<HTMLTextAreaElement>('form[data-form="character-notes"] textarea')!;
   note.value='Borrador personal';note.dispatchEvent(new browser.Event('input',{bubbles:true}));
   click('route:inventory');click('route:more');click('route:character-notes');expect(browser.document.querySelector<HTMLTextAreaElement>('form[data-form="character-notes"] textarea')!.value).toBe('Borrador personal');expect(network).not.toHaveBeenCalled();
+});
+
+
+it('previews the GM content catalogs with common filters, inline rules and persistent favorites offline',async()=>{
+  await browser.happyDOM.abort();browser=openPrototype("data.catalog.spell.push({id:'gm-cantrip',name:'Truco GM',level:0,description:'Regla sintética'})");
+  change('#ic-review-role','gm');click('route:content');expect(browser.document.querySelector('.ic-dialog')).toBeNull();
+  checkReviewValues('gm-spell','level',['0']);expect(browser.document.querySelectorAll('[data-demo-catalog-card]')).toHaveLength(1);
+  click('catalog-favorite:gm-cantrip');expect(browser.document.querySelector('[data-action="catalog-favorite:gm-cantrip"]')!.getAttribute('aria-pressed')).toBe('true');
+  click('content-kind:equipment');expect(browser.document.querySelector('[data-next-list="gm-equipment"]')).toBeTruthy();
+  click('content-kind:shop');expect(browser.document.querySelector('[data-next-list="gm-shop"]')).toBeTruthy();click('content-kind:spell');expect(browser.document.querySelectorAll('[data-demo-catalog-card]')).toHaveLength(1);expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps GM catalog editing in the page and protects its draft when changing content types',()=>{
+  change('#ic-review-role','gm');click('route:content');click('open-entity:spell-1');
+  expect(browser.document.querySelector('.ic-dialog')).toBeNull();expect(browser.document.querySelector('.ic-main .ic-content-editor')).toBeTruthy();
+  const name=browser.document.querySelector<HTMLInputElement>('.ic-content-editor [name="name"]')!;name.value='Conjuro conservado';name.dispatchEvent(new browser.Event('input',{bubbles:true}));
+  click('content-kind:equipment');expect(browser.document.querySelector('.ic-content-editor [role="alert"]')!.textContent).toContain('borrador');expect(browser.document.querySelector<HTMLInputElement>('.ic-content-editor [name="name"]')!.value).toBe('Conjuro conservado');
+  browser.document.querySelector('form[data-form="entity"]')!.dispatchEvent(new browser.Event('submit',{bubbles:true,cancelable:true}));expect(browser.document.querySelector('.ic-content-editor')).toBeNull();expect(browser.document.querySelector('.ic-main')!.textContent).toContain('Conjuro conservado');expect(network).not.toHaveBeenCalled();
+});
+
+
+it('keeps GM navigation above character identity and removes the retired tools completely',()=>{
+ change('#ic-review-role','gm');click('route:roster');
+ const nav=browser.document.querySelector('nav[aria-label="Navegación principal"]')!,header=browser.document.querySelector('.ic-common-header')!;
+ expect(nav.compareDocumentPosition(header)&browser.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();expect(nav.querySelector('[data-action="route:more"]')).toBeNull();
+ for(const action of ['route:tools','tool-roll','tool-npc','check:0'])expect(browser.document.querySelector(`[data-action="${action}"]`)).toBeNull();
+ click('route:content');const card=browser.document.querySelector('[data-demo-catalog-card]')!;
+ expect(card.querySelector('.na-summary .na-glyph svg')).toBeTruthy();expect(card.querySelector('.na-card-meta .na-facts')).toBeTruthy();expect(card.querySelector('.na-game-controls button.ns-operation')).toBeTruthy();expectLocalDrawings();expect(network).not.toHaveBeenCalled();
+});
+
+it('opens the GM character sheet directly using the name selector and hides it in combat',()=>{
+ change('#ic-review-role','gm');expect(browser.document.querySelector('[name="character"]')).toBeNull();
+ click('route:roster');expect(browser.document.querySelector('.ic-dashboard')).toBeTruthy();
+ expect(browser.document.querySelector('[data-action^="open-actor-sheet:"]')).toBeNull();
+ change('[name="character"]','varka');expect(browser.document.querySelector<HTMLSelectElement>('[name="character"]')!.value).toBe('varka');
+ expect(browser.document.querySelector('nav[aria-label="Secciones del personaje"]')).toBeTruthy();
+ click('route:spells');expect(browser.document.querySelector('[data-action="route:roster"]')!.getAttribute('aria-current')).toBe('page');
+ click('route:encounter');expect(browser.document.querySelector('[name="character"]')).toBeNull();
+});
+
+it('keeps GM combat read-only for characters with direct actions and one expanded participant',async()=>{
+ await browser.happyDOM.abort();browser=openPrototype("data.characters.delerion.conditions=['Ensordecido'];window.reviewData=data");
+ change('#ic-review-role','gm');
+ const player=()=>browser.document.querySelector<HTMLDetailsElement>('[data-demo-combatant="delerion"]')!;
+ expect(player().open).toBe(true);expect(player().querySelector('.ic-conditions-toggle')).toBeNull();
+ const condition=player().querySelector('[data-condition-active="Ensordecido"]')!;expect(condition.tagName).toBe('SPAN');expect(condition.hasAttribute('data-action')).toBe(false);
+ expect(player().textContent).not.toContain('Defensas');expect(player().querySelector('[data-action="gm-combat-tab:delerion:manage"]')).toBeNull();
+ expect(player().querySelector('.ic-gm-actor-actions [data-action="open-actor-sheet:delerion"]')).toBeTruthy();
+ click('select-actor:guardian');expect(player().open).toBe(false);expect(browser.document.querySelectorAll('.ic-gm-actor[open]')).toHaveLength(1);
+ const monster=browser.document.querySelector<HTMLDetailsElement>('[data-demo-combatant="guardian"]')!;expect(monster.open).toBe(true);
+ expect(monster.querySelector('.ic-gm-actor-actions [data-action="open-association"]')).toBeTruthy();expect(monster.querySelector('.ic-gm-actor-actions [data-action="open-monster-edit"]')).toBeTruthy();
+ expect(monster.textContent).not.toContain('Defensas');click('select-actor:guardian');expect(browser.document.querySelectorAll('.ic-gm-actor[open]')).toHaveLength(0);
+ player().querySelector<HTMLElement>('summary')!.click();expect(player().open).toBe(true);click('open-actor-sheet:delerion');
+ expect(browser.document.querySelector<HTMLSelectElement>('[name="character"]')!.value).toBe('delerion');expect(browser.document.querySelector('.ic-dashboard')).toBeTruthy();
+ expect(browser.eval('window.reviewData.characters.delerion.conditions')).toEqual(['Ensordecido']);expect(network).not.toHaveBeenCalled();
+});
+
+it('clears old condition notices when changing sections while retaining the message history',()=>{
+ browser.document.querySelector<HTMLButtonElement>('.ic-conditions-toggle')!.click();click('condition:Ensordecido');
+ expect(browser.document.querySelector('.ic-toast')!.textContent).toBe('Ensordecido activada');
+ change('#ic-review-role','gm');expect(browser.document.querySelector('.ic-toast')).toBeNull();
+ click('show-history');expect(browser.document.querySelector('[role="dialog"]')!.textContent).toContain('Ensordecido activada');
+ expect(network).not.toHaveBeenCalled();
 });

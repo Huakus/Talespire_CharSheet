@@ -45,6 +45,7 @@ export const MiniatureAssociationSchema = z.object({
 
 const GmWorkspaceFieldsSchema = z.object({
   noteGroups: z.array(GmNoteGroupSchema).default([]),
+  // Retired tools: preserve archived fields for checksums, imports and fragment round trips.
   randomTables: z.array(GmRandomTableSchema).default([]),
   googleDocsUrl: z.string().default(""),
   miniatureAssociations: z.record(z.string().min(1), MiniatureAssociationSchema).default({}),

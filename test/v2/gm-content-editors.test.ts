@@ -23,7 +23,7 @@ async function harness(section: "spell" | "equipment" | "shop", content: Partial
     root.querySelectorAll<HTMLSelectElement>("select").forEach(select => { const selected = select.querySelector<HTMLOptionElement>("option[selected]"); if (selected) select.value = selected.value; });
     panel.bind("content", workspace, "checksum");
   };
-  const panel = new GmToolsPanel(root, { loadGmContent: async () => ({ spells: [], equipment: [], monsters: [], shops: [], checklist: [], ...content }), ...runtime }, () => undefined, message => messages.push(message), render);
+  const panel = new GmToolsPanel(root, { loadGmContent: async () => ({ spells: [], equipment: [], monsters: [], shops: [], ...content }), ...runtime }, () => undefined, message => messages.push(message), render);
   await panel.load();
   Object.assign(panel, { editingContent: section });
   render();

@@ -1,3 +1,4 @@
+import type {GmContentPresentation} from './gm-content-presentation';
 import type { GmMonstersPresentation } from "./gm-monsters-presentation";
 import {CampaignPlayerNotesPanel} from './campaign-player-notes';
 import type {GmCombatPresentation} from './gm-combat-presentation';
@@ -361,6 +362,7 @@ export class GmApp {
     private readonly runtime: GmAppRuntime,
     private readonly combatPresentation?:GmCombatPresentation,
     private readonly monstersPresentation?:GmMonstersPresentation,
+    private readonly contentPresentation?:GmContentPresentation,
   ) {
     this.playerNotes = new CampaignPlayerNotesPanel(runtime.playerNotes);
     this.loreBrowser = runtime.loreReader ? new CampaignLoreBrowser(runtime.loreReader, () => this.render()) : null;
@@ -372,6 +374,7 @@ export class GmApp {
       (message) => { this.message = message; },
       () => this.render(),
       (label, kind) => this.appendActionLog(label, kind),
+      contentPresentation,
     );
     this.characterManager = new GmCharacterManager(root, runtime,
       () => this.application.loadCampaign(),
@@ -443,7 +446,7 @@ export class GmApp {
   }
 
   stop(): void {
-    this.combatPresentation?.stop();this.monstersPresentation?.stop();
+    this.combatPresentation?.stop();this.monstersPresentation?.stop();this.contentPresentation?.stop();
     this.playerNotes.stop();
     this.workspaceStops.splice(0).forEach(stop=>stop());
     this.closeImageDiagnostics?.();
@@ -456,7 +459,7 @@ export class GmApp {
     this.thumbnailRetryTimer = null;
   }
 
-  async savePendingChanges():Promise<boolean>{await this.operations;return this.playerNotes.savePendingChanges();}
+  async savePendingChanges():Promise<boolean>{await this.contentPresentation?.flush();await this.operations;return this.playerNotes.savePendingChanges();}
   canChangeInterface():boolean{return this.pendingInitiativeRolls.size===0&&this.pendingMonsterRolls.size===0&&!this.formDrafts.hasAny()&&!this.toolsPanel.hasPendingChanges()&&!this.combatPresentation?.hasPendingChanges(this.root);}
 
   /** Reuses the same controller when Nueva moves its view between the page and a workspace. */
@@ -498,19 +501,20 @@ export class GmApp {
 
   private render(): void {
     try {window.localStorage.setItem("talespire-5e-toolset:v2:gm:monsters",JSON.stringify({search:this.monsterSearch,filters:[...this.monsterFilters],favorites:this.monsterFavoritesOnly,descriptions:this.showMonsterDescriptions,order:this.monsterOrder}));} catch {}
-    this.combatPresentation?.beforeRender(this.root);this.monstersPresentation?.beforeRender(this.root);
+    this.combatPresentation?.beforeRender(this.root);this.monstersPresentation?.beforeRender(this.root);this.contentPresentation?.beforeRender(this.root);
     this.playerNotes.beforeParentRender();
     const selected = this.snapshot && this.selectedEncounterId ? this.snapshot.campaign.encounters[this.selectedEncounterId] ?? null : null;
     const sections: readonly GmSection[] = this.loreBrowser
-      ? ["encounter", "characters", "content", "lore", "notes", "tools"]
-      : ["encounter", "characters", "content", "notes", "tools"];
+      ? ["encounter", "characters", "content", "lore", "notes"]
+      : ["encounter", "characters", "content", "notes"];
+    const content=this.activeSection==='content'?(this.activeContentKind==='monster'?this.renderCustomMonsterManager():this.toolsPanel.render('content',this.snapshot?.campaign.gm??{noteGroups:[],randomTables:[],googleDocsUrl:''},this.activeContentKind,this.snapshot?.campaign.id??null)):'';
     const source = `
       <section class="gm-shell" style="${uiAccentStyle(this.gmColor, currentUiThemeMode())}">
         <header class="gm-header">
           <strong class="gm-header-title">Control de GM</strong>
           <div class="gm-header-controls">${this.renderActionHistoryControls()}${renderAppConnectionIndicators()}${this.renderNotificationCenter()}<details class="sheet-menu gm-menu"><summary>⋯</summary><div><button type="button" class="secondary-button" data-open-persistence ${canOpenPersistencePanel() ? "" : "disabled"}>Persistencia</button><button type="button" class="secondary-button" data-open-image-diagnostics>Diagnóstico de imágenes</button>${this.renderColorPicker()}</div></details></div>
         </header>
-        <nav class="sheet-tabs gm-section-nav" style="--gm-section-count:${sections.length}">${sections.map((section) => `<button type="button" data-gm-section="${section}" class="sheet-tab-button ${this.activeSection === section ? "active" : ""}">${section === "encounter" ? "Combate" : section === "characters" ? "Personajes" : section === "content" ? "Contenido" : section === "lore" ? "Campaña" : section === "notes" ? "Notas" : "Herramientas"}</button>`).join("")}</nav>
+        <nav class="sheet-tabs gm-section-nav" style="--gm-section-count:${sections.length}">${sections.map((section) => `<button type="button" data-gm-section="${section}" class="sheet-tab-button ${this.activeSection === section ? "active" : ""}">${section === "encounter" ? "Combate" : section === "characters" ? "Personajes" : section === "content" ? "Contenido" : section === "lore" ? "Campaña" : "Notas"}</button>`).join("")}</nav>
         ${this.activeSection === "encounter" ? `<div class="gm-combat-toolbar">
           <strong>Combate de TaleSpire</strong>
           <span class="gm-connected-count">${this.players.length} conectado${this.players.length === 1 ? "" : "s"}</span>
@@ -520,14 +524,14 @@ export class GmApp {
         ${this.snapshot && selected ? this.renderEncounter(selected) : renderUiEmptyState({ title: "No hay una campaña cargada", text: "Abrí una campaña para consultar el combate de TaleSpire.", className: "sheet-empty" })}` : ""}
 
         ${this.activeSection === "monsters" ? this.renderCustomMonsterManager(true) : ""}
-        ${this.activeSection === "content" ? `<div class="gm-content-source-bar"><span>Catálogo de esta campaña · Supabase</span></div>${this.renderContentNavigation()}${this.activeContentKind === "monster" ? this.renderCustomMonsterManager() : this.toolsPanel.render("content", this.snapshot?.campaign.gm ?? { noteGroups: [], randomTables: [], googleDocsUrl: "" }, this.activeContentKind)}` : ""}
+        ${this.activeSection === "content" ? `<div class="gm-content-source-bar"><span>Catálogo de esta campaña · Supabase</span></div>${this.renderContentNavigation()}${content}` : ""}
         ${this.activeSection === "lore" ? this.loreBrowser?.render() ?? "" : ""}
         ${this.activeSection === "characters" ? this.renderCharacters() : ""}
         ${this.activeSection === "notes" && this.snapshot ? `<div data-player-notes></div><h2>Notas privadas del GM</h2>${this.toolsPanel.render("notes", this.snapshot.campaign.gm)}` : ""}
-        ${this.activeSection === "tools" && this.snapshot ? this.toolsPanel.render("tools", this.snapshot.campaign.gm) : ""}
       </section>`;
     let presented=this.activeSection==='encounter'&&this.combatPresentation?this.combatPresentation.render(source,{campaignId:this.snapshot?.campaign.id??null,encounter:selected,message:this.message,monsters:new Map((selected?.combatants??[]).flatMap(c=>{const m=c.kind==='monster'?this.findMonster(c.monsterDefinitionId):null;return m?[[c.id,m]as const]:[];})),characters:this.snapshot?.campaign.characters??{},spells:this.toolsPanel.spellCatalog(),spellLevel:(scope,monster,name)=>this.monsterSpellLevels.get(JSON.stringify([scope,monster,name]))}):source;
     if(this.activeSection==='monsters'&&this.monstersPresentation)presented=this.monstersPresentation.render(source,{campaignId:this.snapshot?.campaign.id??null,refresh:()=>this.render(),monsters:this.customMonsters,rollOptions:this.renderMonsterRollToolbar(),spells:this.toolsPanel.spellCatalog(),spellLevel:(monster,name)=>this.monsterSpellLevels.get(JSON.stringify([monster,monster,name])),message:this.message});
+    if(this.activeSection==='content'&&this.contentPresentation)presented=this.contentPresentation.page(content,this.renderContentNavigation(),this.message);
     this.root.innerHTML=presented;
     this.bindEvents();
     if(this.activeSection==='monsters')this.monstersPresentation?.bind(this.root);
@@ -535,6 +539,7 @@ export class GmApp {
     const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     this.populateMiniatureThumbnails();
     if (this.snapshot) this.toolsPanel.bind(this.activeSection, this.snapshot.campaign.gm, this.snapshot.checksum);
+    if(this.activeSection==='content')this.contentPresentation?.bind(this.root);
   }
 
   private renderColorPicker(): string {
@@ -584,10 +589,10 @@ export class GmApp {
     const options: [GmContentKind, string, number][] = [
       ["monster", "Monstruos", this.customMonsters.length],
       ["spell", "Conjuros", this.toolsPanel.contentCount("spell")],
-      ["equipment", "Equipo", this.toolsPanel.contentCount("equipment")],
+      ["equipment", this.contentPresentation?"Objetos":"Equipo", this.toolsPanel.contentCount("equipment")],
       ["shop", "Comerciantes", this.toolsPanel.contentCount("shop")],
     ];
-    return `<nav class="filter-bar gm-subsection-nav" aria-label="Tipo de contenido">${options.filter(([key])=>!this.monstersPresentation||key!=="monster").map(([key, label, count]) => `<button type="button" data-gm-content-kind="${key}" class="${this.activeContentKind === key ? "active" : ""}"><span>${label}</span><strong>${count}</strong></button>`).join("")}</nav>`;
+    return `<nav class="filter-bar gm-subsection-nav" aria-label="Tipo de contenido">${options.filter(([key])=>!this.monstersPresentation||key!=="monster").map(([key, label, count]) => `<button type="button" data-gm-content-kind="${key}" aria-pressed="${this.activeContentKind===key}" class="${this.activeContentKind === key ? "active" : ""}"><span>${label}</span><strong>${count}</strong></button>`).join("")}</nav>`;
   }
 
   private renderEncounter(encounter: Encounter): string {
@@ -952,6 +957,9 @@ export class GmApp {
       this.render();
     }));
     this.root.querySelectorAll<HTMLButtonElement>("[data-gm-content-kind]").forEach((button) => button.addEventListener("click", () => {
+      if(this.contentPresentation&&this.toolsPanel.hasPendingChanges()){
+        this.message={kind:'error',text:'Guardá o cancelá el borrador antes de cambiar de catálogo.'};this.render();return;
+      }
       this.activeContentKind = button.dataset.gmContentKind as GmContentKind;
       this.render();
     }));

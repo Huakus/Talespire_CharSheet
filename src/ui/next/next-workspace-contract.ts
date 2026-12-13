@@ -42,7 +42,7 @@ export interface NextWorkspace {
   mountSection?(host:HTMLElement,request:NextWorkspaceRequest & {campaignId:string;snapshot?:import('../../application/ports/campaign-repository').CampaignSnapshot}):Promise<void>;
   detachSection?():void;
   subscribeSectionUpdates?(listener:(snapshot:import('../../application/ports/campaign-repository').CampaignSnapshot)=>void):()=>void;
-  mountCombat?(host:HTMLElement,section?:'encounter'|'monsters'):Promise<void>;
+  mountCombat?(host:HTMLElement,section?:'encounter'|'monsters'|'content'):Promise<void>;
   detachCombat?():void;
   subscribeEquipmentUpdates?(listener:(update:import('./next-equipment-runtime').EquipmentUpdate)=>void):()=>void;
   subscribeSpellUpdates?(listener: (update: NextSpellUpdate) => void): () => void;
