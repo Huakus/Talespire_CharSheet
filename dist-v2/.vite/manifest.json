@@ -1,124 +1,250 @@
 {
-  "_browser-app-CtWznVcG.js": {
-    "file": "assets/browser-app-CtWznVcG.js",
-    "name": "browser-app",
+  "_campaign-lore-browser-D66_2gJF.js": {
+    "file": "assets/campaign-lore-browser-D66_2gJF.js",
+    "name": "campaign-lore-browser",
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
-      "v2.html",
-      "_character-builder-fwoFLzEI.js",
-      "_theme-BBsPTtZ5.js"
+      "_rogue-builder-BSfNOez0.js"
     ]
   },
-  "_character-builder-Dq0ZihZs.css": {
-    "file": "assets/character-builder-Dq0ZihZs.css",
-    "src": "_character-builder-Dq0ZihZs.css"
-  },
-  "_character-builder-fwoFLzEI.js": {
-    "file": "assets/character-builder-fwoFLzEI.js",
+  "_character-builder-CD629kfF.js": {
+    "file": "assets/character-builder-CD629kfF.js",
     "name": "character-builder",
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
+      "_rogue-builder-BSfNOez0.js",
       "v2.html"
     ],
     "css": [
       "assets/character-builder-Dq0ZihZs.css"
     ]
   },
-  "_next-equipment-runtime-DCdkjoiK.js": {
-    "file": "assets/next-equipment-runtime-DCdkjoiK.js",
-    "name": "next-equipment-runtime",
-    "imports": [
-      "_rogue-builder-NMg9mQqE.js",
-      "v2.html",
-      "_theme-BBsPTtZ5.js"
-    ]
+  "_character-builder-Dq0ZihZs.css": {
+    "file": "assets/character-builder-Dq0ZihZs.css",
+    "src": "_character-builder-Dq0ZihZs.css"
   },
-  "_rogue-builder-NMg9mQqE.js": {
-    "file": "assets/rogue-builder-NMg9mQqE.js",
-    "name": "rogue-builder"
-  },
-  "_theme-BBsPTtZ5.js": {
-    "file": "assets/theme-BBsPTtZ5.js",
-    "name": "theme",
+  "_character-progression-DT91cSjN.js": {
+    "file": "assets/character-progression-DT91cSjN.js",
+    "name": "character-progression",
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
+      "_rogue-builder-BSfNOez0.js",
       "v2.html"
     ]
   },
+  "_monster-spells-BaxrrsDh.js": {
+    "file": "assets/monster-spells-BaxrrsDh.js",
+    "name": "monster-spells",
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "v2.html",
+      "_next-icons-cGUkKepz.js"
+    ]
+  },
+  "_next-equipment-runtime-BbTPKSuv.js": {
+    "file": "assets/next-equipment-runtime-BbTPKSuv.js",
+    "name": "next-equipment-runtime",
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "v2.html",
+      "_theme-ChL8QW7H.js"
+    ]
+  },
+  "_next-filter-preferences-CMQVPbeZ.js": {
+    "file": "assets/next-filter-preferences-CMQVPbeZ.js",
+    "name": "next-filter-preferences",
+    "imports": [
+      "_theme-ChL8QW7H.js"
+    ]
+  },
+  "_next-icons-cGUkKepz.js": {
+    "file": "assets/next-icons-cGUkKepz.js",
+    "name": "next-icons"
+  },
+  "_next-resource-controls-C5qPZZoR.js": {
+    "file": "assets/next-resource-controls-C5qPZZoR.js",
+    "name": "next-resource-controls",
+    "imports": [
+      "_next-sheet-CnJ7FFiu.js"
+    ]
+  },
+  "_next-sheet-CnJ7FFiu.js": {
+    "file": "assets/next-sheet-CnJ7FFiu.js",
+    "name": "next-sheet",
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "v2.html",
+      "_next-icons-cGUkKepz.js"
+    ]
+  },
+  "_rogue-builder-BSfNOez0.js": {
+    "file": "assets/rogue-builder-BSfNOez0.js",
+    "name": "rogue-builder"
+  },
+  "_theme-ChL8QW7H.js": {
+    "file": "assets/theme-ChL8QW7H.js",
+    "name": "theme",
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "v2.html",
+      "_next-icons-cGUkKepz.js",
+      "_monster-spells-BaxrrsDh.js",
+      "_next-sheet-CnJ7FFiu.js"
+    ]
+  },
   "src/styles.css?inline": {
-    "file": "assets/styles-D2tnbr7E.js",
+    "file": "assets/styles-C4KROeJW.js",
     "name": "styles",
     "src": "src/styles.css?inline",
     "isDynamicEntry": true
   },
+  "src/ui/browser-app.ts": {
+    "file": "assets/browser-app-aSkA1d4z.js",
+    "name": "browser-app",
+    "src": "src/ui/browser-app.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "v2.html",
+      "_character-progression-DT91cSjN.js",
+      "_theme-ChL8QW7H.js",
+      "_monster-spells-BaxrrsDh.js",
+      "_next-sheet-CnJ7FFiu.js",
+      "_campaign-lore-browser-D66_2gJF.js",
+      "_character-builder-CD629kfF.js"
+    ]
+  },
   "src/ui/classic-views.ts": {
-    "file": "assets/classic-views-CKWVUoCV.js",
+    "file": "assets/classic-views-DEvGqI9k.js",
     "name": "classic-views",
     "src": "src/ui/classic-views.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_browser-app-CtWznVcG.js",
+      "src/ui/browser-app.ts",
       "src/ui/gm-app.ts"
     ],
     "css": [
-      "assets/classic-views-CvvlsBcD.css"
+      "assets/classic-views-Mio0eQ6w.css"
     ]
   },
   "src/ui/gm-app.ts": {
-    "file": "assets/gm-app-DXi-VPV8.js",
+    "file": "assets/gm-app-BdqFqo8m.js",
     "name": "gm-app",
     "src": "src/ui/gm-app.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
+      "_rogue-builder-BSfNOez0.js",
       "v2.html",
-      "_theme-BBsPTtZ5.js",
-      "_browser-app-CtWznVcG.js"
+      "_theme-ChL8QW7H.js",
+      "_monster-spells-BaxrrsDh.js",
+      "_campaign-lore-browser-D66_2gJF.js"
+    ]
+  },
+  "src/ui/next/next-character-panel.ts": {
+    "file": "assets/next-character-panel-HbhHltuy.js",
+    "name": "next-character-panel",
+    "src": "src/ui/next/next-character-panel.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "_theme-ChL8QW7H.js",
+      "_next-icons-cGUkKepz.js",
+      "_next-sheet-CnJ7FFiu.js",
+      "_next-resource-controls-C5qPZZoR.js",
+      "_next-filter-preferences-CMQVPbeZ.js"
+    ]
+  },
+  "src/ui/next/next-gm-combat.css?inline": {
+    "file": "assets/next-gm-combat-BfdJ93a-.js",
+    "name": "next-gm-combat",
+    "src": "src/ui/next/next-gm-combat.css?inline",
+    "isDynamicEntry": true
+  },
+  "src/ui/next/next-gm-combat.ts": {
+    "file": "assets/next-gm-combat-DFvnhKMT.js",
+    "name": "next-gm-combat",
+    "src": "src/ui/next/next-gm-combat.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rogue-builder-BSfNOez0.js",
+      "_theme-ChL8QW7H.js",
+      "_next-icons-cGUkKepz.js",
+      "_next-sheet-CnJ7FFiu.js"
+    ]
+  },
+  "src/ui/next/next-gm-monsters.css?inline": {
+    "file": "assets/next-gm-monsters-TzKMCiJv.js",
+    "name": "next-gm-monsters",
+    "src": "src/ui/next/next-gm-monsters.css?inline",
+    "isDynamicEntry": true
+  },
+  "src/ui/next/next-gm-monsters.ts": {
+    "file": "assets/next-gm-monsters-drfxZJVN.js",
+    "name": "next-gm-monsters",
+    "src": "src/ui/next/next-gm-monsters.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "v2.html",
+      "_theme-ChL8QW7H.js",
+      "_next-icons-cGUkKepz.js",
+      "_next-sheet-CnJ7FFiu.js",
+      "_next-filter-preferences-CMQVPbeZ.js"
     ]
   },
   "src/ui/next/next-views.ts": {
-    "file": "assets/next-views-997UcR5q.js",
+    "file": "assets/next-views-ChQR1PQT.js",
     "name": "next-views",
     "src": "src/ui/next/next-views.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
+      "_rogue-builder-BSfNOez0.js",
       "v2.html",
-      "_theme-BBsPTtZ5.js",
-      "_next-equipment-runtime-DCdkjoiK.js"
+      "_theme-ChL8QW7H.js",
+      "_next-icons-cGUkKepz.js",
+      "_monster-spells-BaxrrsDh.js",
+      "_next-sheet-CnJ7FFiu.js",
+      "_next-resource-controls-C5qPZZoR.js",
+      "_next-filter-preferences-CMQVPbeZ.js",
+      "_next-equipment-runtime-BbTPKSuv.js"
     ],
     "dynamicImports": [
-      "_character-builder-fwoFLzEI.js",
+      "_character-progression-DT91cSjN.js",
+      "_character-builder-CD629kfF.js",
       "src/ui/next/next-workspace.ts"
     ],
     "css": [
-      "assets/next-views-Bcsvu5d-.css"
+      "assets/next-views-91zSdq2v.css"
     ]
   },
   "src/ui/next/next-workspace.ts": {
-    "file": "assets/next-workspace-_QoBfrsQ.js",
+    "file": "assets/next-workspace-T8b17uLb.js",
     "name": "next-workspace",
     "src": "src/ui/next/next-workspace.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rogue-builder-NMg9mQqE.js",
+      "_rogue-builder-BSfNOez0.js",
       "v2.html",
-      "_theme-BBsPTtZ5.js",
-      "_browser-app-CtWznVcG.js",
-      "_next-equipment-runtime-DCdkjoiK.js"
+      "_theme-ChL8QW7H.js",
+      "_next-icons-cGUkKepz.js",
+      "_next-sheet-CnJ7FFiu.js",
+      "_next-resource-controls-C5qPZZoR.js",
+      "_next-equipment-runtime-BbTPKSuv.js"
     ],
     "dynamicImports": [
       "src/ui/gm-app.ts",
-      "src/styles.css?inline"
+      "src/styles.css?inline",
+      "src/ui/next/next-gm-combat.ts",
+      "src/ui/next/next-gm-combat.css?inline",
+      "src/ui/next/next-gm-monsters.ts",
+      "src/ui/next/next-gm-monsters.css?inline",
+      "src/ui/browser-app.ts",
+      "src/ui/next/next-character-panel.ts"
     ]
   },
   "v2.html": {
-    "file": "assets/v2-CyBFUUuT.js",
+    "file": "assets/v2-l99k1ha7.js",
     "name": "v2",
     "src": "v2.html",
     "isEntry": true,
     "imports": [
-      "_rogue-builder-NMg9mQqE.js"
+      "_rogue-builder-BSfNOez0.js"
     ],
     "dynamicImports": [
       "src/ui/classic-views.ts",

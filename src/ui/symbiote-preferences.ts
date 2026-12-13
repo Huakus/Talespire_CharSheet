@@ -11,6 +11,7 @@ function scopedKey(key: string): string {
 }
 
 export class SymbiotePreferences {
+  private readonly writtenLists=new Map<string,string|null>();
   constructor(private readonly storage: PreferenceStorage | null) {}
 
   async flush(): Promise<void> {}
@@ -21,9 +22,12 @@ export class SymbiotePreferences {
   }
 
   set(key: string, value: string | null): void {
+    const list=key.startsWith('next:lists:');
+    if(list&&this.writtenLists.has(key)&&this.writtenLists.get(key)===value)return;
     try {
       if (value === null) this.storage?.removeItem(scopedKey(key));
       else this.storage?.setItem(scopedKey(key), value);
+      if(list)this.writtenLists.set(key,value);
     } catch { /* Las preferencias no deben bloquear el symbiote. */ }
   }
 

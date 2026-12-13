@@ -58,24 +58,20 @@ describe("interface routing in the shared startup", () => {
     const select=document.querySelector<HTMLSelectElement>('.interface-shell select')!;select.value='classic';select.dispatchEvent(new Event('change'));document.querySelector<HTMLButtonElement>('[data-interface-apply]')!.click();
     await vi.waitFor(()=>expect(document.querySelector('[data-interface-status]')!.textContent).toContain('borradores'));expect(save).toHaveBeenCalledOnce();expect(localStorage.getItem('talespire-charsheet:v2:preference:interface-version:player')).toBeNull();
   });
-  it("loads client-local filters before rendering and writes them only through native global storage", async () => {
+  it("starts and persists filters locally without touching an unresponsive native global store", async () => {
     const key='next:lists:player:campaign:spells';
-    let blob=JSON.stringify({'talespire-charsheet:list-preferences:v1':{[key]:'saved filter'}});
-    let release!:()=>void;
-    const loaded=new Promise<void>(resolve=>{release=resolve;});
-    const setCampaign=vi.fn(async()=>{}),setGlobal=vi.fn(async(value:string)=>{blob=value;});
-    const getGlobal=vi.fn(async()=>{await loaded;return blob;});
+    localStorage.setItem('talespire-charsheet:v2:preference:'+key,'saved filter');
+    const setCampaign=vi.fn(async()=>{}),setGlobal=vi.fn(async()=>{throw Error('Native writes must not run');});
+    const getGlobal=vi.fn(()=>new Promise<string|null>(()=>{}));
     window.TS={localStorage:{campaign:{getBlob:async()=>null,setBlob:setCampaign},global:{getBlob:getGlobal,setBlob:setGlobal}}};
     await import('../../src/main');
     window.onStateChangeEvent!({kind:'hasInitialized'});
-    await vi.waitFor(()=>expect(getGlobal).toHaveBeenCalledOnce());
-    expect(mocks.createPlayer).not.toHaveBeenCalled();
-    release();await vi.waitFor(()=>expect(mocks.playerStart).toHaveBeenCalledOnce());
+    await vi.waitFor(()=>expect(mocks.playerStart).toHaveBeenCalledOnce());
     const runtime=mocks.createPlayer.mock.calls[0]![2] as BrowserAppRuntime;
     expect(runtime.listPreferences!.get(key)).toBe('saved filter');
     runtime.listPreferences!.set(key,'updated filter');await runtime.listPreferences!.flush();
-    expect(setGlobal).toHaveBeenCalledOnce();
-    expect(blob).toContain('updated filter');
+    expect(localStorage.getItem('talespire-charsheet:v2:preference:'+key)).toBe('updated filter');
+    expect(getGlobal).not.toHaveBeenCalled();expect(setGlobal).not.toHaveBeenCalled();
     expect(setCampaign).not.toHaveBeenCalled();
   });
 

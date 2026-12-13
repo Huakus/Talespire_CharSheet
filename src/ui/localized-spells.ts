@@ -1,14 +1,10 @@
 import type { CharacterV2 } from "../domain/character/character-v2";
 import type { CharacterSpellV2,SpellDefinition } from "../domain/character/character-spell-model";
-import { PHB_SPELLS } from "../domain/character/phb-spells";
-import srd from "../domain/character/phb-srd-spells.json";
-import translations from "../domain/character/spells-es-2014.json";
+import { PHB_SPELLS, OFFICIAL_SPELL_ENGLISH_KEYS } from "../domain/character/phb-spells";
 import { isOldSpell, resolveLearnedSpell, spellSourceTag } from "../domain/spells/spell-source";
-const englishKeys = new Map(srd.map((s) => [s.name.toLowerCase(),s.key]));
-for (const [key,translation] of Object.entries(translations)) englishKeys.set(translation.englishName.toLowerCase(),key);
 export function localizedSpellDefinition(definition: SpellDefinition): SpellDefinition {
   if (definition.catalog?.origin === "gm" || isOldSpell(definition) || spellSourceTag(definition) === "custom") return definition;
-  const key = englishKeys.get(definition.name.toLowerCase());
+  const key = OFFICIAL_SPELL_ENGLISH_KEYS[definition.name.toLowerCase()];
   return key ? PHB_SPELLS[key] ?? definition : definition;
 }
 export function localizedManagedSpell(spell: CharacterSpellV2): CharacterSpellV2 {

@@ -4,11 +4,13 @@ import { DAMAGE_TYPES } from '../../domain/equipment/equipment-constants';
 import { uiAccentStyle } from '../design-system/theme';
 import { escapeNext } from './next-sheet';
 import { nextIcon } from './next-icons';
+import {NextMerchants} from './next-merchants';
 
 /** Nueva owns the panel shell. The shared controller supplies bound forms and commands. */
 export const nextCharacterPanel: CharacterPanelPresentation = {
-  render({character,tab,mode,purpose,entityId,tabs,content,controls,management,message}) {
-    const focused = ['rest','hp','currency','resource','prepare'].includes(purpose) || !!entityId;
+  createMerchants:(preferences,refresh)=>new NextMerchants(preferences,refresh),
+  render({character,tab,mode,purpose,entityId,tabs,content,controls,management,message,section}) {
+    const focused = section || ['rest','hp','currency','resource','prepare','interactions'].includes(purpose) || !!entityId;
     if (character && purpose === 'prepare' && !entityId) content = preparationContent(character, content);
     if (character && entityId) {
       if (purpose === 'resource') content = focusedResourceContent(character, entityId, content);
@@ -25,7 +27,9 @@ export const nextCharacterPanel: CharacterPanelPresentation = {
     const editable=!['progression','interactions','lore','spells','actions','inventory'].includes(tab);
     const panelTabs=tabs.filter(entry=>!['spells','actions','inventory','traits','progression','pets'].includes(entry.id)||entry.id===tab);
     return `<section class="next-character-panel" data-next-character-panel data-sheet-mode="${mode}" style="${character?uiAccentStyle(character.color,theme):''}">
+      ${section&&character&&!/<h2[\s>]/.test(content)?`<h2>${escapeNext(purpose==='edit'?'Editar ficha':purpose==='edit-notes'?'Notas del personaje':tabs.find(entry=>entry.id===tab)?.label??'Personaje')}</h2>`:''}
       ${character&&!focused?`<header class="np-toolbar"><label><span class="np-sr-only">Sección del personaje</span><select data-character-panel-tab aria-label="Sección del personaje" ${zero?'disabled':''}>${panelTabs.map(entry=>`<option value="${entry.id}" ${entry.id===tab?'selected':''}>${escapeNext(entry.label)}</option>`).join('')}</select></label>${editable?`<div class="np-modes" role="group" aria-label="Modo del panel"><button type="button" data-sheet-mode-choice="play" aria-pressed="${mode==='play'}" ${zero?'disabled':''}>${nextIcon('play')}Jugar</button><button type="button" data-sheet-mode-choice="edit" aria-pressed="${mode==='edit'}" ${zero?'disabled':''}>${nextIcon('pencil')}Editar</button></div>`:''}</header>`:character?'':'<h2>Crear personaje</h2>'}
+      ${section&&character&&['extras','notes'].includes(tab)?`<div class="np-modes" role="group" aria-label="Modo de la sección"><button type="button" data-sheet-mode-choice="play" aria-pressed="${mode==='play'}" ${zero?'disabled':''}>${nextIcon('play')}Jugar</button><button type="button" data-sheet-mode-choice="edit" aria-pressed="${mode==='edit'}" ${zero?'disabled':''}>${nextIcon('pencil')}Editar</button></div>`:''}
       ${message?`<p class="np-message ${message.kind}" role="${message.kind==='error'?'alert':'status'}">${escapeNext(message.text)}</p>`:''}
       ${character&&!['rest','hp','currency','resource','prepare'].includes(purpose)&&mode==='play'&&['summary','actions','spells'].includes(tab)?`<div class="np-roll-controls">${controls}</div>`:''}
       <div class="np-content" data-active-sheet-tab="${tab}" data-panel-purpose="${escapeNext(purpose)}">${content}</div>

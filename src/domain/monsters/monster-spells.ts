@@ -1,8 +1,7 @@
 import type { MonsterDefinition } from "./monster-catalog";
 import type { MonsterSpellcasting } from "./monster-spellcasting-model";
 import type { SpellDefinition } from "../character/character-spell-model";
-import { PHB_SPELLS } from "../character/phb-spells";
-import translations from "../character/spells-es-2014.json";
+import { PHB_SPELLS, OFFICIAL_SPELL_TRANSLATIONS as translations } from "../character/phb-spells";
 import { isOldSpell } from "../spells/spell-source";
 import { normalizeDiceExpression } from "../dice/dice-expression";
 import { increaseMatchingDice } from "../dice/spell-dice";

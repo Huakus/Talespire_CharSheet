@@ -14,6 +14,10 @@ import { normalizeFilterText } from './next-list-filters';
 import { escapeNext as esc } from './next-sheet';
 import { nextIcon } from './next-icons';
 import { uiAccentStyle } from '../design-system/theme';
+import { createRandomId } from '../../shared/id';
+import { classSpells } from '../../domain/character/phb-spells';
+import { WIZARD_SLOTS, wizardBookDefinition } from '../../domain/character/wizard-catalog';
+import { wizardCopyCost } from '../../domain/character/wizard-play';
 
 /** Nueva's character-only spell editor. It never mounts BrowserApp or edits definitions. */
 export class NextSpellEditor {
@@ -41,6 +45,7 @@ export class NextSpellEditor {
   private character(): CharacterV2 | undefined { return this.snapshot?.campaign.characters[this.request?.characterId ?? '']; }
   async open(request: NextWorkspaceRequest): Promise<void> {
     this.request = request;
+    this.catalogOpen = request.purpose === 'learn-spells';
     this.snapshot = await this.application.loadCampaign();
     if (!this.character()) throw new Error('El personaje ya no está disponible.');
     try { this.custom = (await this.runtime.loadCustomContent?.())?.spells ?? []; }
@@ -76,14 +81,16 @@ export class NextSpellEditor {
     const disabled=this.busy||this.conflict||!this.character()||this.character()!.combat.hitPoints.current<=0;
     this.root.querySelector('[data-next-spell-editor]')?.setAttribute('aria-busy',String(this.busy));
     this.root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('[data-se-write],[data-se-field],[data-se-slot]').forEach(node=>node.disabled=disabled);
+    this.root.querySelectorAll<HTMLButtonElement>('[data-se-copy]').forEach(node=>node.disabled=disabled||!this.character()?.spellcasting.wizard?.bookAvailable);
     const reload=this.root.querySelector<HTMLElement>('[data-se-reload]');if(reload)reload.hidden=!this.conflict;
     this.root.querySelector<HTMLElement>('[data-se-dirty]')!.textContent=this.dirty?'Cambios sin guardar':'';
   }
   private render():void {
     const c=this.character()!;
+    const learning=this.request?.purpose==='learn-spells';
     const hasSlots=Object.values(c.spellcasting.slots).some(slot=>slot.maximum>0);
     this.root.innerHTML=`<section class="se-editor" data-next-spell-editor aria-label="Magia del personaje" style="${uiAccentStyle(c.color,document.documentElement.dataset.v2Theme==='light'?'light':'dark')}">
-      <form data-se-profile><section class="se-section"><h3>${nextIcon('sparkles')}Lanzamiento</h3>
+      <form data-se-profile ${learning?'hidden':''}><section class="se-section"><h3>${nextIcon('sparkles')}Lanzamiento</h3>
         <div class="se-settings"><label>Característica<select data-se-field name="ability"><option value="" ${!c.spellcasting.ability?'selected':''}>Automática</option>${Object.entries(SAVE_DEFINITIONS).map(([key,value])=>`<option value="${key}" ${c.spellcasting.ability===key?'selected':''}>${esc(value.label)}</option>`).join('')}</select></label>
         <label>Bono de ataque<input data-se-field name="attackBonus" type="number" step="1" required value="${c.spellcasting.attackBonus}"></label>
         <label>Bono de CD<input data-se-field name="saveDcBonus" type="number" step="1" required value="${c.spellcasting.saveDcBonus}"></label></div>
@@ -91,9 +98,9 @@ export class NextSpellEditor {
         <section class="se-section"><div class="se-heading"><h3>${nextIcon('circle-dashed')}Espacios de conjuro</h3><button type="button" data-se-slots-toggle aria-expanded="${this.otherLevels}">${this.otherLevels?"Ocultar niveles vacíos":"Otros niveles"}</button></div><div class="se-slot-grid" role="group" aria-label="Espacios por nivel"><span>Nivel</span><span>Máximos</span><span>Gastados</span>${Array.from({length:9},(_,i)=>{const n=i+1,slot=c.spellcasting.slots[String(n)]??{maximum:0,used:0};const empty=slot.maximum===0&&slot.used===0&&(hasSlots||n!==1),emptyAttr=empty?`data-se-empty ${this.otherLevels?'':'hidden'}`:'';return `<strong ${emptyAttr}>N${n}</strong><input ${emptyAttr} data-se-slot="${n}" data-slot-value="maximum" aria-label="Máximos de nivel ${n}" type="number" min="0" step="1" required value="${slot.maximum}"><input ${emptyAttr} data-se-slot="${n}" data-slot-value="used" aria-label="Gastados de nivel ${n}" type="number" min="0" step="1" required value="${slot.used}">`;}).join('')}</div><p class="se-hint">Los espacios y cargas de objetos conservan su propio origen.</p></section>
         <footer class="se-save"><span data-se-dirty></span><button type="submit" data-se-write>${nextIcon('check')}Guardar cambios</button></footer></form>
       <p data-se-status role="status" hidden></p><button type="button" data-se-retry-catalog ${this.catalogError?'':'hidden'}>Reintentar catálogo de campaña</button><button type="button" data-se-reload hidden>Recargar datos y descartar borrador</button>
-      <section class="se-section"><div class="se-heading"><h3>${nextIcon('book-open')}Conjuros conocidos <small data-se-count></small></h3><button type="button" data-se-toggle aria-expanded="false">${nextIcon('plus')}Añadir del catálogo</button></div>
+      <section class="se-section"><div class="se-heading"><h3>${nextIcon('book-open')}${learning?'Aprender conjuros':'Conjuros conocidos'} <small data-se-count ${learning?'hidden':''}></small></h3><button type="button" data-se-toggle ${learning?'hidden':''} aria-expanded="false">${nextIcon('plus')}Añadir del catálogo</button></div>
         <div class="se-search"><label>${nextIcon('search')}<input type="search" data-se-query aria-label="Buscar conjuros" placeholder="Buscar conjuro…" value="${esc(this.query)}"></label><select data-se-level aria-label="Filtrar por nivel"><option value="">Todos</option>${Array.from({length:10},(_,n)=>`<option value="${n}" ${this.level===String(n)?'selected':''}>${n?'N'+n:'Trucos'}</option>`).join('')}</select></div>
-        <div data-se-known></div><button type="button" data-se-known-more hidden>Ver más conocidos</button><section data-se-catalog hidden aria-label="Añadir conjuros conocidos"><h4>Catálogo de conjuros</h4><p class="se-hint">Añadí conjuros a la ficha desde sus reglas de referencia.</p><div data-se-results></div><button type="button" data-se-more hidden>Ver más resultados</button></section>
+        <div data-se-known ${learning?'hidden':''}></div><button type="button" data-se-known-more hidden>Ver más conocidos</button><section data-se-catalog hidden aria-label="Aprender conjuros"><h4>${c.spellcasting.wizard?'Copiar al libro de mago':'Catálogo de conjuros'}</h4>${c.spellcasting.wizard?`<p class="se-hint">Elegí el conjuro encontrado y su origen. Conseguí la fuente y dedicá el tiempo indicado antes de confirmar; se descuentan los materiales. El pergamino requiere una prueba de Arcano resuelta y su consumo a cargo del GM. Después podés preparar el conjuro desde Conjuros.</p><label>Origen<select data-se-write data-se-copy-source><option value="external">Texto ajeno disponible</option><option value="own">Memoria preparada / notación propia</option><option value="scroll">Pergamino</option></select></label><label class="se-check"><input type="checkbox" data-se-write data-se-scroll-check> Prueba del pergamino superada</label><p class="se-hint" data-se-book-status></p>`:'<p class="se-hint">Añadí conjuros a la ficha desde sus reglas de referencia.</p>'}<div data-se-results></div><button type="button" data-se-more hidden>Ver más resultados</button></section>
       </section></section>`;
     this.renderCollections();this.projection();this.status(this.message);this.sync();
   }
@@ -122,16 +129,26 @@ export class NextSpellEditor {
     const header=(name:string,level:number,definition:SpellDefinition|null)=>`<details><summary><strong>${esc(name)}</strong><span class="se-level">${level?'N'+level:'Truco'}</span>${nextIcon('chevron-down')}</summary><div class="se-rule">${rule(definition)}</div></details>`;
     this.root.querySelector('[data-se-count]')!.textContent=String(spells.length);
     const knownMatches=spells.filter(matches);
-    this.root.querySelector('[data-se-known]')!.innerHTML=knownMatches.slice(0,this.knownLimit).map(spell=>{
+    this.root.querySelector('[data-se-known]')!.innerHTML=this.request?.purpose==='learn-spells'?'':knownMatches.slice(0,this.knownLimit).map(spell=>{
       const stored=c.spellcasting.spells.find(entry=>entry.id===spell.id)!;
       const origin=spellLearningOrigin(stored).label;
       return `<article class="se-spell">${header(spell.name,spell.level,spell.definition)}${stored.casting?`<span class="se-origin" title="Se modifica desde su origen">${nextIcon('link')}${esc(origin)}</span>`:`<button type="button" data-se-write data-se-remove="${esc(spell.id)}" aria-label="Quitar ${esc(spell.name)} de los conocidos">${nextIcon('x')}Quitar</button>`}</article>`;
     }).join('')||`<p class="se-hint">${spells.length?'No hay conocidos con estos filtros.':'Sin conjuros conocidos.'}</p>`;
-    this.root.querySelector<HTMLElement>('[data-se-known-more]')!.hidden=knownMatches.length<=this.knownLimit;
-    const known=new Set(displayed.spellcasting.spells.map(spell=>normalizeFilterText(spell.name.trim())));
-    const choices=this.catalog.map((spell,index)=>({spell,index})).filter(({spell})=>matches(spell)&&!known.has(normalizeFilterText(spell.name.trim())));
-    this.root.querySelector('[data-se-results]')!.innerHTML=choices.slice(0,this.limit).map(({spell,index})=>`<article class="se-spell">${header(spell.name,spell.level,spell)}<button type="button" data-se-write data-se-add="${index}" aria-label="Añadir ${esc(spell.name)} a los conocidos">${nextIcon('plus')}Añadir</button></article>`).join('')||'<p class="se-hint">No hay conjuros para añadir con estos filtros.</p>';
-    this.root.querySelector<HTMLElement>('[data-se-more]')!.hidden=choices.length<=this.limit;
+    this.root.querySelector<HTMLElement>('[data-se-known-more]')!.hidden=this.request?.purpose==='learn-spells'||knownMatches.length<=this.knownLimit;
+    if(this.catalogOpen){
+      const wizard=c.spellcasting.wizard;
+      const source=this.copySource();
+      const known=new Set(displayed.spellcasting.spells.map(spell=>normalizeFilterText(spell.name.trim())));
+      const choices=wizard
+        ? [...new Set([...classSpells('wizard',1,WIZARD_SLOTS[c.identity.level]!.length),...wizard.copied.map(copy=>copy.key)])].filter(key=>!wizard.book.includes(key)).map(key=>({spell:wizardBookDefinition(key,wizard.copied)!,key,index:0})).filter(({spell})=>spell&&matches(spell))
+        : this.catalog.map((spell,index)=>({spell,index,key:''})).filter(({spell})=>matches(spell)&&!known.has(normalizeFilterText(spell.name.trim())));
+      this.root.querySelector('[data-se-results]')!.innerHTML=choices.slice(0,this.limit).map(({spell,index,key})=>{
+        const cost=wizard?wizardCopyCost(c,key,source):null;
+        return `<article class="se-spell">${header(spell.name,spell.level,spell)}<div>${cost?`<p class="se-hint">${cost.gold} po · ${cost.hours} horas</p>`:''}<button type="button" data-se-write ${wizard?`data-se-copy="${esc(key)}"`:`data-se-add="${index}"`} aria-label="${wizard?'Copiar':'Añadir'} ${esc(spell.name)} ${wizard?'al libro':'a los conocidos'}">${nextIcon('plus')}${wizard?'Copiar al libro':'Añadir'}</button></div></article>`;
+      }).join('')||'<p class="se-hint">No hay conjuros para aprender con estos filtros.</p>';
+      this.root.querySelector<HTMLElement>('[data-se-more]')!.hidden=choices.length<=this.limit;
+      const bookStatus=this.root.querySelector('[data-se-book-status]');if(bookStatus)bookStatus.textContent=wizard?.bookAvailable?'El coste incluye la reducción de tu escuela cuando corresponde.':'Necesitás recuperar el libro o reconstruirlo antes de copiar.';
+    }else this.root.querySelector('[data-se-results]')!.replaceChildren();
     this.root.querySelector<HTMLElement>('[data-se-catalog]')!.hidden=!this.catalogOpen;
     const toggle=this.root.querySelector<HTMLButtonElement>('[data-se-toggle]')!;toggle.setAttribute('aria-expanded',String(this.catalogOpen));
     this.sync();
@@ -141,6 +158,7 @@ export class NextSpellEditor {
     if(input.hasAttribute('data-se-field')||input.hasAttribute('data-se-slot')){this.dirty=true;this.sync();this.projection();}
     else if(input.hasAttribute('data-se-query')){this.query=input.value;this.limit=this.knownLimit=40;this.renderCollections();}
     else if(input.hasAttribute('data-se-level')){this.level=input.value;this.limit=this.knownLimit=40;this.renderCollections();}
+    else if(input.hasAttribute('data-se-copy-source'))this.renderCollections();
   };
   private readonly onSubmit=(event:Event)=>{if((event.target as Element).matches('[data-se-profile]')){event.preventDefault();void this.savePendingChanges();}};
   private readonly onClick=(event:Event)=>{
@@ -153,7 +171,17 @@ export class NextSpellEditor {
     else if(button.hasAttribute('data-se-retry-catalog'))void this.reloadCatalog();
     else if(button.dataset.seAdd!==undefined)void this.mutateKnown('add',button.dataset.seAdd);
     else if(button.dataset.seRemove)void this.mutateKnown('remove',button.dataset.seRemove);
+    else if(button.dataset.seCopy)void this.copySpell(button.dataset.seCopy);
   };
+  private copySource(): 'external'|'own'|'scroll' { return (this.root.querySelector<HTMLSelectElement>('[data-se-copy-source]')?.value??'external') as 'external'|'own'|'scroll'; }
+  private async copySpell(key:string):Promise<void>{
+    const source=this.copySource(),scrollCheckSucceeded=this.root.querySelector<HTMLInputElement>('[data-se-scroll-check]')?.checked??false;
+    if(this.busy||!await this.savePendingChanges()||this.stopped)return;
+    await this.run(async()=>{
+      this.snapshot=await this.application.wizardAction({...this.command(),operationId:await createRandomId('wizard'),action:{kind:'copy',key,source,scrollCheckSucceeded}});
+      this.status('Conjuro copiado al libro. Podés prepararlo desde Conjuros.');this.renderCollections();
+    });
+  }
   private command(){const c=this.character()!;return {characterId:c.id,expectedCharacterRevision:c.revision,expectedCampaignChecksum:this.snapshot!.checksum};}
   private async refresh():Promise<void>{
     try{

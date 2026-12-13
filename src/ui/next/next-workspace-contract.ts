@@ -11,6 +11,7 @@ export interface NextWorkspaceRequest {
   title: string;
   entityId?: string;
   gm?: boolean;
+  gmSection?:import('../gm-tools-panel').GmSection;
   manual?: ManualRollModeState | null;
   armed?: boolean;
 }
@@ -29,6 +30,8 @@ export interface NextDirectResult extends NextWorkspaceResult {
 }
 export interface NextSpellUpdate extends NextWorkspaceResult { entityId: string; state: SpellExecutionState | null; kind?: 'spell' | 'action'; }
 export interface NextWorkspaceResult {
+  /** Already confirmed by the shared command; avoids a second network read. */
+  snapshot?: import('../../application/ports/campaign-repository').CampaignSnapshot;
   message?: string;
   campaignId: string | null;
   characterId: string | null;
@@ -36,6 +39,11 @@ export interface NextWorkspaceResult {
   armed: boolean;
 }
 export interface NextWorkspace {
+  mountSection?(host:HTMLElement,request:NextWorkspaceRequest & {campaignId:string;snapshot?:import('../../application/ports/campaign-repository').CampaignSnapshot}):Promise<void>;
+  detachSection?():void;
+  subscribeSectionUpdates?(listener:(snapshot:import('../../application/ports/campaign-repository').CampaignSnapshot)=>void):()=>void;
+  mountCombat?(host:HTMLElement,section?:'encounter'|'monsters'):Promise<void>;
+  detachCombat?():void;
   subscribeEquipmentUpdates?(listener:(update:import('./next-equipment-runtime').EquipmentUpdate)=>void):()=>void;
   subscribeSpellUpdates?(listener: (update: NextSpellUpdate) => void): () => void;
   perform(request: NextWorkspaceRequest, command: NextDirectCommand): Promise<NextDirectResult>;

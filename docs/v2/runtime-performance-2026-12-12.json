@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-12",
+  "scope": "Synthetic in-memory data and Happy DOM. Not a measurement inside TaleSpire.",
+  "command": "npm run benchmark:runtime",
+  "units": {
+    "timings": "milliseconds",
+    "sizes": "uncompressed bytes"
+  },
+  "baseline": {
+    "spellCount": 120,
+    "customCount": 456,
+    "filterMs": [
+      168.19819999999982,
+      151.11259999999993,
+      146.31899999999996,
+      150.13540000000012,
+      166.27469999999994,
+      210.51299999999992,
+      150.21960000000036,
+      161.1240000000007,
+      182.29790000000048,
+      162.64890000000014
+    ],
+    "filterMedianMs": 162.64890000000014,
+    "project100Ms": 347.1246000000001,
+    "campaignBytes": 3882217,
+    "decodeMs": [
+      149.5599999999995,
+      147.9443000000001,
+      142.23129999999946,
+      139.9303,
+      136.9400999999998
+    ]
+  },
+  "after": {
+    "spellCount": 120,
+    "customCount": 456,
+    "filterMs": [
+      76.47300000000041,
+      79.62509999999975,
+      69.83109999999988,
+      82.72689999999966,
+      75.19759999999997,
+      79.07700000000023,
+      74.5003999999999,
+      78.00629999999956,
+      77.9393,
+      68.23640000000023
+    ],
+    "filterMedianMs": 77.9393,
+    "project100Ms": 348.87419999999975,
+    "campaignBytes": 3882217,
+    "decodeMs": [
+      149.32960000000003,
+      6.090400000000045,
+      6.280499999999847,
+      6.061999999999898,
+      6.034900000000562
+    ],
+    "blobLoadMs": [
+      68.84490000000005,
+      7.179200000000492,
+      8.37039999999979,
+      7.318299999999908,
+      8.215799999999945
+    ]
+  },
+  "bundle": {
+    "before": {
+      "initial": 3370393,
+      "next": 3715058,
+      "classic": 4306776
+    },
+    "after": {
+      "initial": 3054078,
+      "next": 3399552,
+      "classic": 3990462
+    }
+  },
+  "notes": [
+    "The first decode includes validation; later identical inputs use the bounded text cache.",
+    "Blob-load timings include only a synthetic in-memory store, not native API or network latency.",
+    "The emitted bundle totals exclude historical files retained on disk."
+  ]
+}

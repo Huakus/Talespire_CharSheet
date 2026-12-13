@@ -5,10 +5,13 @@
   "description": "Clean TypeScript implementation of the TaleSpire character sheet Symbiote.",
   "type": "module",
   "scripts": {
+    "predev:v2": "node scripts/update-runtime-spell-catalog.mjs",
     "dev:v2": "vite --open /v2.html",
     "dev:ui": "vite --open /ui-lab.html",
+    "prebuild:v2": "node scripts/update-runtime-spell-catalog.mjs",
     "build:v2": "vite build",
     "typecheck": "tsc --noEmit",
+    "benchmark:runtime": "vitest run --config vitest.runtime-benchmark.config.ts --maxWorkers=1",
     "test": "npm run test:v2",
     "test:v2": "vitest run test/v2",
     "test:integration": "vitest run test/integration",

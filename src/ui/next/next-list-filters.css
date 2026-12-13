@@ -1,0 +1,39 @@
+/* BEGIN LIST FILTER STYLES */
+:is(.next-interface,.ngm-monsters) .nf-tools { display:flex; align-items:center; gap:4px; margin:4px 0; }
+:is(.next-interface,.ngm-monsters) .nf-tools button { display:inline-flex; align-items:center; gap:4px; padding:3px 7px; font-size:12px; }
+:is(.next-interface,.ngm-monsters) .nf-tools svg { width:16px; height:16px; }
+:is(.next-interface,.ngm-monsters) .nf-panel { position:relative; min-width:0; margin:4px 0; }
+:is(.next-interface,.ngm-monsters) .nf-panel[hidden], :is(.next-interface,.ngm-monsters) .nf-editor[hidden] { display:none; }
+:is(.next-interface,.ngm-monsters) .nf-criteria { display:flex; flex-wrap:wrap; align-items:center; gap:4px; list-style:none; margin:0; padding:0; }
+:is(.next-interface,.ngm-monsters) .nf-criteria li { min-width:0; max-width:100%; margin:0; padding:0; }
+:is(.next-interface,.ngm-monsters) button.nf-chip { display:flex; align-items:center; gap:4px; max-width:100%; min-height:26px; padding:3px 6px 3px 3px; border-radius:5px; font-size:11px; line-height:1.3; cursor:grab; touch-action:none; user-select:none; }
+:is(.next-interface,.ngm-monsters) .nf-chip svg { width:12px; height:12px; flex:none; opacity:.55; }
+:is(.next-interface,.ngm-monsters) .nf-chip-name { overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters) .nf-chip-value { color:var(--ui-accent); max-width:100px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+:is(.next-interface,.ngm-monsters) .nf-chip[aria-expanded="true"] { border-color:var(--ui-accent); }
+:is(.next-interface,.ngm-monsters) .nf-chip.nf-dragging { opacity:.4; cursor:grabbing; }
+:is(.next-interface,.ngm-monsters) .nf-chip[data-filter-drop="before"] { box-shadow:-3px 0 var(--ui-accent); }
+:is(.next-interface,.ngm-monsters) .nf-chip[data-filter-drop="after"] { box-shadow:3px 0 var(--ui-accent); }
+:is(.next-interface,.ngm-monsters) .nf-fixed { color:var(--ui-text-muted); font-size:11px; padding:3px 5px; }
+:is(.next-interface,.ngm-monsters) .nf-footer { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; color:var(--ui-text-muted); }
+:is(.next-interface,.ngm-monsters) .nf-footer small { font-size:10px; }
+:is(.next-interface,.ngm-monsters) .nf-footer button { font-size:11px; padding:2px 5px; }
+:is(.next-interface,.ngm-monsters) .nf-editor { position:absolute; z-index:25; top:calc(100% + 4px); inset-inline-start:0; width:min(100%,320px); max-height:min(60vh,320px); overflow:auto; padding:8px; border:1px solid var(--ui-accent); border-radius:6px; background:var(--ui-bg-surface); color:var(--ui-text); box-shadow:0 5px 16px #0005; display:grid; gap:8px; }
+:is(.next-interface,.ngm-monsters) .nf-editor-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }
+:is(.next-interface,.ngm-monsters) .nf-editor-heading button { padding:2px 7px; }
+:is(.next-interface,.ngm-monsters) .nf-editor label { display:grid; gap:3px; min-width:0; font-size:11px; }
+:is(.next-interface,.ngm-monsters) .nf-options { display:grid; gap:2px; margin:0; padding:0; min-width:0; border:0; }
+:is(.next-interface,.ngm-monsters) .nf-options legend { margin-bottom:4px; font-size:11px; color:var(--ui-text-muted); }
+:is(.next-interface,.ngm-monsters) .nf-options label.nf-option { display:flex; align-items:center; gap:6px; min-height:26px; padding:3px 4px; cursor:pointer; }
+:is(.next-interface,.ngm-monsters) .nf-option input[type="checkbox"] { width:16px; height:16px; min-width:16px; flex:none; margin:0; padding:0; accent-color:var(--ui-accent); }
+:is(.next-interface,.ngm-monsters) .nf-option span { flex:1; min-width:0; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters) .nf-option small { color:var(--ui-text-muted); font-size:10px; }
+:is(.next-interface,.ngm-monsters) .nf-option .nf-count-available { color:#fff; }
+:is(.next-interface,.ngm-monsters) .nf-option-all { border-bottom:1px solid var(--ui-border); margin-bottom:2px; }
+:is(.next-interface,.ngm-monsters) .nf-controls { display:flex; flex-wrap:wrap; gap:4px; }
+:is(.next-interface,.ngm-monsters) .nf-controls button { min-width:28px; font-size:11px; padding:4px 6px; }
+:is(.next-interface,.ngm-monsters) .nf-panel button:focus-visible, :is(.next-interface,.ngm-monsters) .nf-panel input:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px; }
+@media (pointer:coarse) {
+  :is(.next-interface,.ngm-monsters) button.nf-chip, :is(.next-interface,.ngm-monsters) .nf-controls button, :is(.next-interface,.ngm-monsters) .nf-tools button, :is(.next-interface,.ngm-monsters) .nf-options label.nf-option, :is(.next-interface,.ngm-monsters) .nf-editor-heading button, :is(.next-interface,.ngm-monsters) .nf-footer button { min-width:44px; min-height:44px; }
+}
+/* END LIST FILTER STYLES */

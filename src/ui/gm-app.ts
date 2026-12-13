@@ -1,4 +1,6 @@
+import type { GmMonstersPresentation } from "./gm-monsters-presentation";
 import {CampaignPlayerNotesPanel} from './campaign-player-notes';
+import type {GmCombatPresentation} from './gm-combat-presentation';
 import {isPet,petDefinition,petReference} from '../domain/character/pets';
 import { monsterPassiveChecks } from "../domain/monsters/monster-checks";
 import { GmCharacterManager, type GmCharacterManagerRuntime } from "./gm-character-manager";
@@ -88,6 +90,13 @@ function gmPreference(key: string, fallback: string): string {
   try { return window.localStorage.getItem(`talespire-5e-toolset:v2:gm:${key}`) ?? fallback; }
   catch { return fallback; }
 }
+
+function monsterPreferences(): {search:string;filters:string[];favorites:boolean;descriptions:boolean;order:string} {
+  try {const value=JSON.parse(gmPreference('monsters','{}'));return {search:typeof value.search==='string'?value.search:'',filters:Array.isArray(value.filters)?value.filters.filter((x:unknown)=>typeof x==='string'):[],favorites:value.favorites===true,descriptions:value.descriptions!==false,order:['name','challenge','hp'].includes(value.order)?value.order:'name'};}
+  catch {return {search:'',filters:[],favorites:false,descriptions:true,order:'name'};}
+}
+
+function challengeValue(value:string):number {const parts=value.split("/").map(Number);return parts.length===2?(parts[0]??0)/(parts[1]||1):Number(value)||0;}
 
 const FAVORITE_TAG = "favorite";
 
@@ -312,13 +321,15 @@ export class GmApp {
   private editingCustomMonsterKey: string | null = null;
   private activeSection: GmSection = "encounter";
   private activeContentKind: GmContentKind = "monster";
-  private monsterSearch = "";
-  private monsterFilters = new Set<string>();
+  private monsterPreferences = monsterPreferences();
+  private monsterSearch = this.monsterPreferences.search;
+  private monsterFilters = new Set<string>(this.monsterPreferences.filters);
+  private monsterOrder = this.monsterPreferences.order;
   private monsterShowAll = true;
-  private monsterFavoritesOnly = false;
+  private monsterFavoritesOnly = this.monsterPreferences.favorites;
   private pendingDeleteMonsterKey: string | null = null;
   private openMonsterFilterGroup: string | null = null;
-  private showMonsterDescriptions = true;
+  private showMonsterDescriptions = this.monsterPreferences.descriptions;
   private gmColor = normalizeUiHexColor(gmPreference("color", "#c5ad6a")) ?? "#c5ad6a";
   private undoStack: ReversibleGmAction[] = [];
   private redoStack: ReversibleGmAction[] = [];
@@ -327,6 +338,7 @@ export class GmApp {
   private taleSpireLinkedEncounterId: string | null = null;
   private previousTaleSpireInitiativeQueue: TaleSpireNativeInitiativeQueue | null = null;
   private pendingInitiativeRolls = new Map<string, string[]>();
+  private pendingMonsterRolls = new Set<string>();
   private operations: Promise<void> = Promise.resolve();
   private polling: ReturnType<typeof globalThis.setInterval> | null = null;
   private refreshingQueue = false;
@@ -347,6 +359,8 @@ export class GmApp {
     private readonly root: HTMLElement,
     private readonly application: EncounterApplication,
     private readonly runtime: GmAppRuntime,
+    private readonly combatPresentation?:GmCombatPresentation,
+    private readonly monstersPresentation?:GmMonstersPresentation,
   ) {
     this.playerNotes = new CampaignPlayerNotesPanel(runtime.playerNotes);
     this.loreBrowser = runtime.loreReader ? new CampaignLoreBrowser(runtime.loreReader, () => this.render()) : null;
@@ -383,7 +397,8 @@ export class GmApp {
     track(this.runtime.subscribeCampaignChanges?.(() => { void this.handleExternalChange(); }));
     track(this.runtime.subscribeDiceResults?.((result) => { void this.handleResolvedDiceResult(result); }));
     track(this.runtime.subscribeDiceCancellations?.((key) => {
-      if (this.pendingInitiativeRolls.delete(key)) this.render();
+      const monster=this.pendingMonsterRolls.delete(key);
+      if (this.pendingInitiativeRolls.delete(key)||monster) this.render();
     }));
     track(this.runtime.subscribePlayers?.((players) => { this.players = players; this.render(); }));
     track(this.runtime.subscribeCharacterSummaries?.((received) => {
@@ -428,6 +443,7 @@ export class GmApp {
   }
 
   stop(): void {
+    this.combatPresentation?.stop();this.monstersPresentation?.stop();
     this.playerNotes.stop();
     this.workspaceStops.splice(0).forEach(stop=>stop());
     this.closeImageDiagnostics?.();
@@ -441,7 +457,14 @@ export class GmApp {
   }
 
   async savePendingChanges():Promise<boolean>{await this.operations;return this.playerNotes.savePendingChanges();}
-  canChangeInterface():boolean{return this.pendingInitiativeRolls.size===0&&!this.formDrafts.hasAny()&&!this.toolsPanel.hasPendingChanges();}
+  canChangeInterface():boolean{return this.pendingInitiativeRolls.size===0&&this.pendingMonsterRolls.size===0&&!this.formDrafts.hasAny()&&!this.toolsPanel.hasPendingChanges()&&!this.combatPresentation?.hasPendingChanges(this.root);}
+
+  /** Reuses the same controller when Nueva moves its view between the page and a workspace. */
+  showSection(section:GmSection):boolean{
+    if(this.activeSection===section)return true;
+    if(this.formDrafts.hasAny()||this.toolsPanel.hasPendingChanges())return false;
+    this.activeSection=section;if(section==='content'&&this.monstersPresentation&&this.activeContentKind==='monster')this.activeContentKind='spell';this.render();return true;
+  }
 
   private async refreshNativeQueue(): Promise<void> {
     if (!this.runtime.getNativeInitiative || this.refreshingQueue || !this.snapshot) return;
@@ -474,12 +497,14 @@ export class GmApp {
   }
 
   private render(): void {
+    try {window.localStorage.setItem("talespire-5e-toolset:v2:gm:monsters",JSON.stringify({search:this.monsterSearch,filters:[...this.monsterFilters],favorites:this.monsterFavoritesOnly,descriptions:this.showMonsterDescriptions,order:this.monsterOrder}));} catch {}
+    this.combatPresentation?.beforeRender(this.root);this.monstersPresentation?.beforeRender(this.root);
     this.playerNotes.beforeParentRender();
     const selected = this.snapshot && this.selectedEncounterId ? this.snapshot.campaign.encounters[this.selectedEncounterId] ?? null : null;
     const sections: readonly GmSection[] = this.loreBrowser
       ? ["encounter", "characters", "content", "lore", "notes", "tools"]
       : ["encounter", "characters", "content", "notes", "tools"];
-    this.root.innerHTML = `
+    const source = `
       <section class="gm-shell" style="${uiAccentStyle(this.gmColor, currentUiThemeMode())}">
         <header class="gm-header">
           <strong class="gm-header-title">Control de GM</strong>
@@ -494,13 +519,19 @@ export class GmApp {
         </div>
         ${this.snapshot && selected ? this.renderEncounter(selected) : renderUiEmptyState({ title: "No hay una campaña cargada", text: "Abrí una campaña para consultar el combate de TaleSpire.", className: "sheet-empty" })}` : ""}
 
+        ${this.activeSection === "monsters" ? this.renderCustomMonsterManager(true) : ""}
         ${this.activeSection === "content" ? `<div class="gm-content-source-bar"><span>Catálogo de esta campaña · Supabase</span></div>${this.renderContentNavigation()}${this.activeContentKind === "monster" ? this.renderCustomMonsterManager() : this.toolsPanel.render("content", this.snapshot?.campaign.gm ?? { noteGroups: [], randomTables: [], googleDocsUrl: "" }, this.activeContentKind)}` : ""}
         ${this.activeSection === "lore" ? this.loreBrowser?.render() ?? "" : ""}
         ${this.activeSection === "characters" ? this.renderCharacters() : ""}
         ${this.activeSection === "notes" && this.snapshot ? `<div data-player-notes></div><h2>Notas privadas del GM</h2>${this.toolsPanel.render("notes", this.snapshot.campaign.gm)}` : ""}
         ${this.activeSection === "tools" && this.snapshot ? this.toolsPanel.render("tools", this.snapshot.campaign.gm) : ""}
       </section>`;
+    let presented=this.activeSection==='encounter'&&this.combatPresentation?this.combatPresentation.render(source,{campaignId:this.snapshot?.campaign.id??null,encounter:selected,message:this.message,monsters:new Map((selected?.combatants??[]).flatMap(c=>{const m=c.kind==='monster'?this.findMonster(c.monsterDefinitionId):null;return m?[[c.id,m]as const]:[];})),characters:this.snapshot?.campaign.characters??{},spells:this.toolsPanel.spellCatalog(),spellLevel:(scope,monster,name)=>this.monsterSpellLevels.get(JSON.stringify([scope,monster,name]))}):source;
+    if(this.activeSection==='monsters'&&this.monstersPresentation)presented=this.monstersPresentation.render(source,{campaignId:this.snapshot?.campaign.id??null,refresh:()=>this.render(),monsters:this.customMonsters,rollOptions:this.renderMonsterRollToolbar(),spells:this.toolsPanel.spellCatalog(),spellLevel:(monster,name)=>this.monsterSpellLevels.get(JSON.stringify([monster,monster,name])),message:this.message});
+    this.root.innerHTML=presented;
     this.bindEvents();
+    if(this.activeSection==='monsters')this.monstersPresentation?.bind(this.root);
+    if(this.activeSection==='encounter')this.combatPresentation?.bind(this.root);
     const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     this.populateMiniatureThumbnails();
     if (this.snapshot) this.toolsPanel.bind(this.activeSection, this.snapshot.campaign.gm, this.snapshot.checksum);
@@ -556,7 +587,7 @@ export class GmApp {
       ["equipment", "Equipo", this.toolsPanel.contentCount("equipment")],
       ["shop", "Comerciantes", this.toolsPanel.contentCount("shop")],
     ];
-    return `<nav class="filter-bar gm-subsection-nav" aria-label="Tipo de contenido">${options.map(([key, label, count]) => `<button type="button" data-gm-content-kind="${key}" class="${this.activeContentKind === key ? "active" : ""}"><span>${label}</span><strong>${count}</strong></button>`).join("")}</nav>`;
+    return `<nav class="filter-bar gm-subsection-nav" aria-label="Tipo de contenido">${options.filter(([key])=>!this.monstersPresentation||key!=="monster").map(([key, label, count]) => `<button type="button" data-gm-content-kind="${key}" class="${this.activeContentKind === key ? "active" : ""}"><span>${label}</span><strong>${count}</strong></button>`).join("")}</nav>`;
   }
 
   private renderEncounter(encounter: Encounter): string {
@@ -779,6 +810,10 @@ export class GmApp {
     </section>`;
   }
 
+  private renderMonsterRollToolbar():string {
+    return `<div class="gm-monster-roll-toolbar"><label>Modo <select data-monster-roll-mode><option value="normal">Normal</option><option value="advantage">Ventaja</option><option value="disadvantage">Desventaja</option></select></label><label title="Solo total omite el desglose publicado. Las caras de los dados físicos pueden seguir siendo visibles en TaleSpire.">Publicar <select data-monster-result-visibility><option value="full" ${this.monsterRollVisibility === "full" ? "selected" : ""}>Resultado completo</option><option value="total" ${this.monsterRollVisibility === "total" ? "selected" : ""}>Solo total (experimental)</option></select></label></div>`;
+  }
+
   private renderMonsterDetails(monster: MonsterDefinition, compactShown = false, actor = monster.name, scope = monster.id): string {
     const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
     const skills = parseMonsterChecks(monster.skills, "skills"), saves = parseMonsterChecks(monster.saves, "saves");
@@ -786,7 +821,7 @@ export class GmApp {
     const sections = [["Rasgos", monster.traits], ["Acciones", monster.actions], ["Reacciones", monster.reactions], ["Acciones legendarias", monster.legendaryActions]] as const;
     const spells = renderMonsterSpellCards(monster, this.toolsPanel.spellCatalog(), actor, scope, name => this.monsterSpellLevels.get(JSON.stringify([scope, monster.id, name])));
     return `<details class="gm-monster-details" open><summary>${compactShown ? "Detalles y reglas" : `${escapeHtml(monster.type)} · VD ${escapeHtml(monster.challenge)} · ${escapeHtml(monster.speed.join(", "))}`}</summary>
-      <div class="gm-monster-roll-toolbar"><label>Modo <select data-monster-roll-mode><option value="normal">Normal</option><option value="advantage">Ventaja</option><option value="disadvantage">Desventaja</option></select></label><label title="Solo total omite el desglose publicado. Las caras de los dados físicos pueden seguir siendo visibles en TaleSpire.">Publicar <select data-monster-result-visibility><option value="full" ${this.monsterRollVisibility === "full" ? "selected" : ""}>Resultado completo</option><option value="total" ${this.monsterRollVisibility === "total" ? "selected" : ""}>Solo total (experimental)</option></select></label></div>
+      ${this.renderMonsterRollToolbar()}
       <section class="gm-monster-expanded-checks"><strong>Características y salvaciones</strong>${renderMonsterAbilitySaves(monster, actor)}</section>
       ${compactShown ? "" : renderMonsterDefensesSummary(monster)}
       ${Object.keys(skills.bonuses).length ? `<section class="gm-monster-check-rolls"><strong>Habilidades</strong><div>${MONSTER_SKILLS.filter(d => skills.bonuses[d.key] !== undefined).map(d => checkButton(d.label, skills.bonuses[d.key]!)).join("")}</div></section>` : ""}
@@ -796,7 +831,7 @@ export class GmApp {
     </details>`;
   }
 
-  private renderCustomMonsterManager(): string {
+  private renderCustomMonsterManager(unfiltered = false): string {
     if (!this.runtime.loadCustomMonsters) return "";
     const selected = this.selectedCustomMonsterKey ? this.customMonsters.find((monster) => monster.name === this.selectedCustomMonsterKey) ?? null : null;
     const editing = selected !== null && this.editingCustomMonsterKey === selected.name;
@@ -818,8 +853,8 @@ export class GmApp {
     ].filter((group) => group.values.length);
     const query = normalizedSearch(this.monsterSearch);
     const showingAll = !this.monsterSearch.trim() && this.monsterFilters.size === 0 && !this.monsterFavoritesOnly;
-    const monsters = this.customMonsters.filter((monster) => { const meta = catalogMetadata(monster); const matchesSearch = !query || normalizedSearch([monster.name, monster.type, monster.challenge, meta.origin, ...visibleCatalogTags(meta.tags), ...monster.traits.flatMap((entry) => [entry.name, entry.content]), ...monster.actions.flatMap((entry) => [entry.name, entry.content])].join(" ")).includes(query); return (!this.monsterFavoritesOnly || isCatalogFavorite(monster)) && matchesMonsterFilters(this.monsterFilters, monster) && matchesSearch; }).sort((left, right) => Number(isCatalogFavorite(right)) - Number(isCatalogFavorite(left)) || left.name.localeCompare(right.name, "es", { sensitivity: "base" }));
-    return `<section class="gm-content-catalog"><div class="spell-search-row gm-content-search-row"><label class="spell-search"><span>Buscar</span><input data-gm-monster-search type="search" value="${escapeHtml(this.monsterSearch)}" placeholder="Nombre, tipo, rasgo, acción…"></label><button type="button" class="description-toggle" data-gm-toggle-monster-descriptions>${this.showMonsterDescriptions ? "Ocultar descripciones" : "Mostrar descripciones"}</button><button type="button" data-action="new-custom-monster">+ monstruo</button></div><nav class="filter-bar property-filter gm-content-filter-bar gm-grouped-filters"><button type="button" data-gm-show-all-monsters class="${showingAll ? "active" : ""}" aria-pressed="${showingAll}">Todos</button><button type="button" data-gm-favorite-monsters class="gm-favorites-filter ${this.monsterFavoritesOnly ? "active" : ""}" aria-pressed="${this.monsterFavoritesOnly}">★ Favoritos</button>${filterGroups.map((group) => { const selected = selectedMonsterFilterValues(this.monsterFilters, group.key); return `<details class="gm-filter-group ${selected.length ? "active" : ""}" ${this.openMonsterFilterGroup === group.key ? "open" : ""}><summary>${escapeHtml(group.label)}${selected.length ? `<strong>${selected.length}</strong>` : ""}</summary><div>${group.values.map((value) => { const active = this.monsterFilters.has(monsterFilterToken(group.key, value)); return `<button type="button" data-gm-monster-filter-value="${escapeHtml(value)}" data-gm-monster-filter-group="${escapeHtml(group.key)}" class="${active ? "active" : ""}" aria-pressed="${active}">${escapeHtml(value)}</button>`; }).join("")}</div></details>`; }).join("")}</nav><div class="gm-catalog-grid">${monsters.map((monster) => this.renderCustomMonsterCard(monster)).join("")}</div>${renderUiEmptyState({ title: "Sin resultados", text: "No hay monstruos que coincidan con los filtros.", className: "sheet-empty gm-content-empty", hidden: monsters.length > 0 })}</section>`;
+    const monsters = this.customMonsters.filter((monster) => { const meta = catalogMetadata(monster); const matchesSearch = !query || normalizedSearch([monster.name, monster.type, monster.challenge, meta.origin, ...visibleCatalogTags(meta.tags), ...monster.traits.flatMap((entry) => [entry.name, entry.content]), ...monster.actions.flatMap((entry) => [entry.name, entry.content])].join(" ")).includes(query); return unfiltered || (!this.monsterFavoritesOnly || isCatalogFavorite(monster)) && matchesMonsterFilters(this.monsterFilters, monster) && matchesSearch; }).sort((left, right) => Number(isCatalogFavorite(right)) - Number(isCatalogFavorite(left)) || (this.monsterOrder==="hp"?right.hitPoints-left.hitPoints:this.monsterOrder==="challenge"?challengeValue(right.challenge)-challengeValue(left.challenge):0) || left.name.localeCompare(right.name, "es", { sensitivity: "base" }));
+    return `<section class="gm-content-catalog"><div class="spell-search-row gm-content-search-row"><label class="spell-search"><span>Buscar</span><input data-gm-monster-search type="search" value="${escapeHtml(this.monsterSearch)}" placeholder="Nombre, tipo, rasgo, acción…"></label><label>Orden<select data-gm-monster-order>${[["name","Nombre"],["challenge","VD"],["hp","PG"]].map(([key,label])=>`<option value="${key}" ${this.monsterOrder===key?"selected":""}>${label}</option>`).join("")}</select></label><button type="button" class="description-toggle" data-gm-toggle-monster-descriptions>${this.showMonsterDescriptions ? "Ocultar descripciones" : "Mostrar descripciones"}</button><button type="button" data-action="new-custom-monster">+ monstruo</button></div><nav class="filter-bar property-filter gm-content-filter-bar gm-grouped-filters"><button type="button" data-gm-show-all-monsters class="${showingAll ? "active" : ""}" aria-pressed="${showingAll}">Todos</button><button type="button" data-gm-favorite-monsters class="gm-favorites-filter ${this.monsterFavoritesOnly ? "active" : ""}" aria-pressed="${this.monsterFavoritesOnly}">★ Favoritos</button>${filterGroups.map((group) => { const selected = selectedMonsterFilterValues(this.monsterFilters, group.key); return `<details class="gm-filter-group ${selected.length ? "active" : ""}" ${this.openMonsterFilterGroup === group.key ? "open" : ""}><summary>${escapeHtml(group.label)}${selected.length ? `<strong>${selected.length}</strong>` : ""}</summary><div>${group.values.map((value) => { const active = this.monsterFilters.has(monsterFilterToken(group.key, value)); return `<button type="button" data-gm-monster-filter-value="${escapeHtml(value)}" data-gm-monster-filter-group="${escapeHtml(group.key)}" class="${active ? "active" : ""}" aria-pressed="${active}">${escapeHtml(value)}</button>`; }).join("")}</div></details>`; }).join("")}</nav><div class="gm-catalog-grid">${monsters.map((monster) => this.renderCustomMonsterCard(monster)).join("")}</div>${renderUiEmptyState({ title: "Sin resultados", text: "No hay monstruos que coincidan con los filtros.", className: "sheet-empty gm-content-empty", hidden: monsters.length > 0 })}</section>`;
   }
 
   private renderCustomMonsterCard(monster: MonsterDefinition): string {
@@ -964,6 +999,7 @@ export class GmApp {
       replacement?.focus();
       replacement?.setSelectionRange(replacement.value.length, replacement.value.length);
     });
+    this.root.querySelector<HTMLSelectElement>("[data-gm-monster-order]")?.addEventListener("change",event=>{this.monsterOrder=(event.currentTarget as HTMLSelectElement).value;this.render();});
     this.root.querySelector("[data-gm-toggle-monster-descriptions]")?.addEventListener("click", () => { this.showMonsterDescriptions = !this.showMonsterDescriptions; this.render(); });
     this.root.querySelectorAll<HTMLButtonElement>("[data-gm-monster-filter-value]").forEach((button) => button.addEventListener("click", () => { const group = button.dataset.gmMonsterFilterGroup ?? ""; const filter = monsterFilterToken(group, button.dataset.gmMonsterFilterValue ?? ""); this.openMonsterFilterGroup = group; this.monsterShowAll = false; if (this.monsterFilters.has(filter)) this.monsterFilters.delete(filter); else this.monsterFilters.add(filter); this.render(); }));
     this.root.querySelector("[data-gm-favorite-monsters]")?.addEventListener("click", () => { this.monsterFavoritesOnly = !this.monsterFavoritesOnly; this.monsterShowAll = false; this.render(); });
@@ -1092,9 +1128,10 @@ export class GmApp {
       if (!expression) return;
       const mode = button.dataset.rollMode ?? button.closest("[data-combatant-id], .gm-monster-details")?.querySelector<HTMLSelectElement>("[data-monster-roll-mode]")?.value;
       const rollMode = mode === "advantage" || mode === "disadvantage" ? mode : "normal";
-      void this.runtime.diceRoller.roll({ name: button.dataset.rollName || "Monstruo", expressions: [expression], mode: rollMode, visibility: this.monsterRollVisibility })
-        .then((result) => { this.appendActionLog(`${button.dataset.rollName || "Tirada"}: ${result.summary}`, "roll"); this.message = { kind: "success", text: result.summary }; this.render(); })
-        .catch((error) => { this.message = { kind: "error", text: this.formatError(error) }; this.render(); });
+      const correlationId=globalThis.crypto.randomUUID();this.pendingMonsterRolls.add(correlationId);
+      void this.runtime.diceRoller.roll({ name: button.dataset.rollName || "Monstruo", correlationId, expressions: [expression], mode: rollMode, visibility: this.monsterRollVisibility })
+        .then((result) => { if(result.kind!=='submitted')this.pendingMonsterRolls.delete(correlationId);this.appendActionLog(`${button.dataset.rollName || "Tirada"}: ${result.summary}`, "roll"); this.message = { kind: "success", text: result.summary }; this.render(); })
+        .catch((error) => { this.pendingMonsterRolls.delete(correlationId);this.message = { kind: "error", text: this.formatError(error) }; this.render(); });
     });
     });
   }
@@ -1111,6 +1148,8 @@ export class GmApp {
         const level = Math.max(resolved.definition.level, Math.min(9, Number(select.value)));
         this.monsterSpellLevels.set(JSON.stringify([card.dataset.spellScope, monster.id, card.dataset.monsterSpell]), level);
         card.querySelector("[data-monster-spell-output]")!.innerHTML = renderMonsterSpellRolls(monster, resolved.definition, resolved.key, level, card.dataset.spellActor!);
+        if(this.activeSection==='encounter')this.combatPresentation?.decorate(card);
+        if(this.activeSection==='monsters')this.monstersPresentation?.decorate(card);
         this.bindDiceButtons(card); this.bindMonsterSpellControls(card);
       });
     });
@@ -1144,7 +1183,7 @@ export class GmApp {
   }
 
   private openMonsterEditor(monster: MonsterDefinition): void {
-    this.activeSection = "content";
+    this.activeSection = this.monstersPresentation ? "monsters" : "content";
     this.activeContentKind = "monster";
     const custom = this.customMonsters.find((candidate) => candidate.id === monster.id || candidate.name === monster.name);
     if (custom) {
@@ -1468,6 +1507,7 @@ export class GmApp {
   }
 
   private async handleResolvedDiceResult(result: import("../infrastructure/talespire/talespire-dice-roller").TaleSpireResolvedRoll): Promise<void> {
+    if(result.correlationId)this.pendingMonsterRolls.delete(result.correlationId);
     this.appendActionLog(result.detail ?? `${result.name}: resultado ${result.total}`, "roll");
     if (result.purpose === "initiative" && result.characterId) {
       if (!result.encounterId) return;

@@ -1,5 +1,19 @@
 # Rediseño de la interfaz del symbiote
 
+Entrega 1.0.48 · 2026-12-13: build y paquete mod.io consolidados con los
+cambios de rendimiento, filtros, aprendizaje, historial, secciones y GM.
+Changelog de release y descripción del commit en inglés actualizados.
+Validación, artefacto y siguiente comprobación real en continuidad.
+
+Menú de secciones del personaje · 2026-12-13: Más despliega botones
+hacia abajo dentro de la misma navegación; elegir uno colapsa la lista y abre
+su contenido en el espacio principal. Rasgos, Progresión y Mascotas usan sus
+vistas propias; Notas del personaje, Extras, Comerciantes, Editar ficha y
+Campaña montan los comandos compartidos sin el contenedor de operación.
+Las secciones se cargan a demanda y conservan borradores y carritos al navegar.
+Aplica al menú del jugador y al submenú del personaje del GM. El prototipo
+canónico refleja el despliegue. Ver validación y siguiente tarea en continuidad.
+
 Fecha de inicio: 2026-11-02.
 Estado: implementación iniciada con autorización del usuario, 2026-11-03.
 La base de convivencia y Nueva con acceso a los controles reales están implementadas. Para
@@ -10,6 +24,108 @@ Propuesta de transición: [convivencia y selector local de interfaz](UI_REDESIGN
 (actualizada con la primera implementación el 2026-11-03).
 
 ## Objetivo y forma de trabajo
+
+Alcance de comerciantes · 2026-12-12: por decisión del usuario se retiran
+Persuadir, Intimidar, Hurtar, Asaltar e Implantar pruebas junto a su automatización
+de dificultad, reputación, sospecha y dados. Quedan intercambio y botín, precios,
+fondos e inventario. La configuración GM se reduce a seis ajustes activos. El
+formato histórico sólo se conserva para compatibilidad de datos; no sostiene
+ninguna regla de juego. Prototipo y ambas interfaces reflejan la simplificación.
+Validación y siguiente tarea en el documento de continuidad.
+
+Buscadores · 2026-12-12: tras confirmar la mejora de velocidad, el usuario reporta
+escritura intermitente. Se mantienen los campos al filtrar con un editor abierto,
+se impide que una operación terminada robe foco a una interacción posterior,
+y se conservan texto/selección durante actualizaciones del catálogo. El catálogo
+de equipo actualiza resultados sin reemplazar su buscador. Validación: 148 pruebas
+y dos regresiones adicionales, TypeScript y build; falta comprobar el teclado
+nativo en TaleSpire. Ver continuidad para el próximo paso concreto.
+
+Entrega 2026-12-12: las opciones muestran disponibles con los demás filtros y
+búsqueda, excluyendo su propio criterio, en blanco sin paréntesis; conservan
+el total anterior entre paréntesis. Nueva agrega historial por personaje para
+comandos compartidos confirmados, Deshacer/Rehacer con controles de conflictos
+y editores integrados minimizables. Se puede navegar y filtrar mientras guardan;
+las escrituras incompatibles esperan. Se reutiliza la versión confirmada en vez
+de releer la campaña después de cada operación. Ver límites y siguientes pasos
+en el documento de continuidad: todavía falta validar la latencia en TaleSpire.
+
+Bloqueo después del filtro · 2026-12-12: el usuario confirmó que diferir el
+guardado sólo desplazó la pausa. Se eliminó el adaptador que leía/escribía el
+blob global nativo; las preferencias de listas usan directamente su respaldo
+local existente, por rol y campaña. Pasaron 146 pruebas y el build. Confirmación
+en TaleSpire y detalles en [continuidad](UI_REDESIGN_PROGRESS.md). No reintroducir
+almacenamiento nativo en operaciones de presentación.
+
+Filtros de demora fija · 2026-12-12: ante seis segundos reportados en las tres
+listas del personaje se separa su actualización de la pantalla general y se
+retiran las escrituras de preferencias del clic. Los guardados se agrupan y se
+fuerzan al cerrar/aplicar interfaz. Los editores específicos difieren el
+controlador y creador completos (unos 555 KB); se retiran los extras de iconos y
+fuentes no usados. Pasaron 251 pruebas en 15 archivos. Falta reproducir y medir
+los seis segundos en TaleSpire; se añadió diagnóstico local por fases. Próximos
+pasos y límites en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Rendimiento · 2026-12-12: se conserva el DOM de las tarjetas al filtrar y se
+reutiliza la proyección del personaje en esa operación. Las lecturas locales de
+un envelope idéntico reutilizan su validación manteniendo objetos independientes.
+Los conjuros se preparan al compilar, con paridad completa contra sus fuentes;
+el equipo del creador se prepara por entrada solicitada. El benchmark sintético
+muestra filtros de 163 a 78–85 ms y JavaScript inicial de 3,37 a 3,05 MB. Siguiente
+prioridad: perfilar la WebView real y separar creación/progresión del arranque.
+Métricas, límites, comandos y validaciones en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Aprendizaje y filtros · 2026-12-12: Conjuros incluye un acceso directo a aprender.
+El mago copia al libro con el comando de clase y sus costes, comprobaciones y
+preparación; otros personajes conservan el alta manual. Los filtros compartidos
+evitan opciones ocultas y cálculos de criterios innecesarios; las tarjetas de
+jugador se reutilizan sólo durante cambios de filtros y se invalidan al cambiar
+datos de juego. Prototipo único actualizado. La próxima tarea es comprobar la
+copia y medir latencia con listas extensas en TaleSpire; detalles y validaciones
+en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Monstruos / coherencia con jugador · 2026-11-29: se sustituyen los controles
+anteriores por los mismos criterios reordenables y tarjetas de Conjuros/Objetos.
+Preferencias por campaña mediante el adaptador compartido, pestañas por criatura
+y contenido construido al abrir. Los estilos de listas son compartidos; el
+arrastre funciona dentro del host aislado GM. Prototipo actualizado. Pasaron
+203 pruebas en 11 archivos, TypeScript y build. Próximo paso: revisar catálogo
+extenso, tacto/teclado, ambos temas y dos clientes dentro de TaleSpire, siguiendo
+los pasos del bloque más reciente de continuidad.
+
+GM / Monstruos · 2026-11-29: sección independiente y operativa en Nueva, fuera
+de Contenido. Catálogo compacto, filtros/orden persistentes, fichas desplegables
+con iconos, salvaciones/daño semánticos y editor completo plegable. Comparte
+controlador, comandos y paleta con el resto de Nueva; conserva borradores y
+dados nativos. Prototipo único actualizado. Pasaron 198 pruebas en 9 archivos,
+TypeScript y build. Siguiente paso: validación en TaleSpire en ambos temas,
+320/440/640 px y dos clientes; ver pasos en continuidad. Tradicional conserva
+sus vistas y las predeterminadas por rol.
+
+Paleta GM · 2026-11-29: Combate en Nueva hereda sus colores del contenedor de
+Nueva, evitando los tokens verdes y el acento inline de Tradicional dentro del
+host aislado. Se conserva una sola fuente de paleta para claro/oscuro. Pasaron
+15 comprobaciones focalizadas, TypeScript y build; revisión visual pendiente.
+
+GM / Combate · 2026-11-29: Nueva monta el combate operativo en su sección,
+con tarjetas compactas, turno/ronda y posición nativos, PG/CA/iniciativa,
+estados por icono y pestañas de estado, pruebas, acciones, magia y gestión.
+Reutiliza `GmApp` y comandos existentes mediante un presentador opcional; el
+workspace comparte la instancia al navegar a contenido. Se conservan campos,
+dados pendientes y las protecciones de interfaz. Tradicional mantiene diseño y
+predeterminada. El prototipo único refleja el flujo sintético. Pasaron **249
+pruebas en 14 archivos**, TypeScript y build; visual/dos clientes pendientes.
+Comprobaciones y siguiente tarea en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Comerciantes · 2026-11-29: Nueva presenta lista/selector de tiendas, Comprar y
+Vender, tarjetas compactas de inventario, filtros y prioridades locales, saldos
+previstos y revisión de carrito combinado. Otras interacciones y pruebas se
+despliegan al pedirlas. Se conservan los comandos del controlador compartido,
+la privacidad, los carritos de sesión y las protecciones de dados/guardado.
+El prototipo único refleja el flujo sintético. Pasaron 227 pruebas en diez
+archivos y TypeScript; build con salida retenida. Revisión visual y dos clientes
+reales pendientes. Detalle y siguiente comprobación en
+[continuidad](UI_REDESIGN_PROGRESS.md); la administración GM conserva su editor.
 
 Revisión de ficha de mascota · 2026-11-28: selector compacto, franja
 PG/CA/INIC/VEL, características/salvaciones con icono y modificador, y pestañas

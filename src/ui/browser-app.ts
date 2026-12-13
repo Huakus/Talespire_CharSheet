@@ -94,31 +94,15 @@ import type {
 } from "../domain/character/character-content-model";
 import {
   merchantCanBeLooted,
-  merchantCanPay,
   merchantBarterTotals,
   inventoryCostInCopper,
-  merchantChallengeBreakdown,
-  merchantAfterAssaultAttempt,
-  merchantAfterIntimidation,
-  merchantAfterPersuasion,
-  merchantAfterPilferAttempt,
-  merchantAfterPlantAttempt,
-  merchantAssaultSelectionAllowed,
-  merchantChallengeTarget,
-  merchantPilferTarget,
-  merchantPilferBreakdown,
-  merchantFundsAfterTrade,
-  merchantSuspicionDifficulty,
-  merchantNpcStatistics,
-  merchantUnitPriceInCopper,
   normalizeMerchantInteraction,
-  type MerchantChallenge,
-  type MerchantDifficultyBreakdown,
 } from "../domain/commerce/merchant-interaction";
 import type { CampaignMerchantTradeCommand } from "../domain/commerce/merchant-trade";
 import type { GmShop } from "../domain/gm/gm-global-content";
 import type { MonsterDefinition } from "../domain/monsters/monster-catalog";
 import {NextPetsPanel} from './next/next-pets';
+import type {MerchantPresentation,MerchantPresentationFactory} from './merchant-presentation';
 import {
   equipmentRarityLabel,
   normalizeEquipmentDefinition,
@@ -345,7 +329,9 @@ const ABILITY_ABBREVIATIONS: Record<SaveKey, string> = {
 export type CharacterSheetMode = "play" | "edit";
 /** A presentation may reuse the character commands/forms without mounting the classic shell. */
 export interface CharacterPanelPresentation {
+  createMerchants?:MerchantPresentationFactory;
   render(model: {
+    section?: boolean;
     character: CharacterV2 | null;
     tab: CharacterSheetTab;
     mode: CharacterSheetMode;
@@ -490,13 +476,6 @@ export function merchantBalancePreview(currentCopper: number, adjustmentCopper: 
   };
 }
 
-export function strengthBasedIntimidationModifier(projection: {
-  abilityModifiers: Pick<CharacterStatisticsProjection["abilityModifiers"], "strength" | "charisma">;
-  skills: Pick<CharacterStatisticsProjection["skills"], "intimidation">;
-}): number {
-  return projection.skills.intimidation - projection.abilityModifiers.charisma + projection.abilityModifiers.strength;
-}
-
 export function isValidHitPointAmount(value: string | number): boolean {
   const amount = typeof value === "number" ? value : Number(value);
   return Number.isInteger(amount) && amount > 0;
@@ -557,17 +536,6 @@ interface MerchantCartSelection {
   buy: MerchantTradeSelection[];
   sell: MerchantTradeSelection[];
   totals: ReturnType<typeof merchantBarterTotals>;
-}
-
-interface PreparedMerchantRoll {
-  shopName: string;
-  label: string;
-  challenge: MerchantChallenge;
-  difficulty: number;
-  rollExpression: string;
-  breakdown: MerchantDifficultyBreakdown;
-  selections: MerchantTradeSelection[];
-  execute: (difficulty: number, selections: MerchantTradeSelection[]) => Promise<void>;
 }
 
 const changeFieldLabels: Record<string, string> = {
@@ -712,13 +680,13 @@ export class BrowserApp {
   private merchantCartQuantities = new Map<string, number>();
   private merchantCartReviewShopName: string | null = null;
   private customContentRefreshPromise: ReturnType<NonNullable<BrowserAppRuntime["refreshCustomContent"]>> | null = null;
-  private pendingMerchantChallenges = new Map<string, { dc: number; label: string; onSuccess?: () => Promise<void>; onResolved?: (success: boolean) => Promise<string | void> }>();
-  private preparedMerchantRoll: PreparedMerchantRoll | null = null;
   private theme: "dark" | "light" = preference("theme", "dark") as "dark" | "light";
   private sheetMode: CharacterSheetMode = sheetModePreference();
   private activeSheetTab: CharacterSheetTab = sheetTabPreference();
   private readonly progressionPanel = new CharacterProgressionPanel(() => { if (this.activeSheetTab === "progression") this.render(); });
   private readonly petPanels=new Map<string,NextPetsPanel>();
+  private readonly merchantPresentation:MerchantPresentation|null;
+  private merchantBusy=false;
   private notifications: SessionNotification[] = [];
   private unreadImportantNotifications = 0;
   private nextNotificationId = 1;
@@ -750,6 +718,7 @@ export class BrowserApp {
     private readonly runtime: BrowserAppRuntime,
     private readonly panelPresentation?: CharacterPanelPresentation,
   ) {
+    this.merchantPresentation=panelPresentation?.createMerchants?.(runtime.listPreferences??browserSymbiotePreferences(),()=>this.render())??null;
     this.playerNotes = new CampaignPlayerNotesPanel(runtime.playerNotes);
     this.loreBrowser = runtime.loreReader ? new CampaignLoreBrowser(runtime.loreReader, () => this.render()) : null;
     if (this.activeSheetTab === "lore" && !this.loreBrowser) this.activeSheetTab = "summary";
@@ -772,10 +741,6 @@ export class BrowserApp {
         }else this.pendingInitiativeRolls.delete(correlationId);
       }
       this.appendActionLog(`${result.name}: resultado ${result.total}`, "roll", result.characterId);
-      if (this.pendingMerchantChallenges.has(result.name)) {
-        void this.resolveMerchantChallenge(result.name, result.total);
-        return;
-      }
       this.render();
     });
     track(this.runtime.subscribeCharacterSummaryRequests?.((request) => { void this.respondToCharacterSummaryRequest(request); }));
@@ -871,7 +836,22 @@ export class BrowserApp {
   }
 
   workspaceHasPendingResolution(characterId:string):boolean{return this.spellExecutions.pending(characterId)||this.actionExecutions.pending(characterId);}
-  canChangeInterface():boolean{return [...this.petPanels.values()].every(p=>p.canChangeInterface())&&!this.pendingInitiativeRolls.size&&!this.spellExecutions.pending()&&!this.actionExecutions.pending();}
+  canChangeInterface():boolean{return !this.merchantBusy&&!this.merchantCartQuantities.size&&[...this.petPanels.values()].every(p=>p.canChangeInterface())&&!this.pendingInitiativeRolls.size&&!this.spellExecutions.pending()&&!this.actionExecutions.pending();}
+
+  /** Refresh a cached section only when doing so cannot replace an unfinished form. */
+  refreshWorkspaceSnapshot(snapshot:CampaignSnapshot):void {
+    if(this.snapshot?.campaign.id===snapshot.campaign.id&&this.snapshot.campaign.revision>=snapshot.campaign.revision)return;
+    if(this.characterFormDirty||!this.canChangeInterface())return;
+    const dirty=this.activeSheetTab!=='summary'&&[...this.root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('.np-content input,.np-content textarea,.np-content select')].some(field=>{
+      if(field instanceof HTMLInputElement){
+        if(['search','button','submit','hidden'].includes(field.type)||field.matches('[data-merchant-query]'))return false;
+        return ['checkbox','radio'].includes(field.type)?field.checked!==field.defaultChecked:field.value!==field.defaultValue;
+      }
+      if(field instanceof HTMLTextAreaElement)return field.value!==field.defaultValue;
+      return field.value!==([...field.options].find(option=>option.defaultSelected)??field.options[0])?.value;
+    });
+    if(!dirty)this.handleRemoteCampaignChange(snapshot);
+  }
 
   /** The same handlers used by the bound forms, awaited by Nueva's compact controls. */
   async performWorkspaceCommand(command: NextDirectCommand): Promise<NextDirectResult> {
@@ -1009,6 +989,7 @@ export class BrowserApp {
   }
 
   stop(): void {
+    this.merchantPresentation?.stop();
     for(const panel of this.petPanels.values())panel.stop();this.petPanels.clear();
     this.pendingInitiativeRolls.clear();
     this.playerNotes.stop();
@@ -1020,6 +1001,8 @@ export class BrowserApp {
   }
 
   async savePendingChanges(): Promise<boolean> {
+    await this.merchantPresentation?.flush();
+    if(this.merchantBusy){this.message={kind:'error',text:'Esperá a que termine el intercambio antes de cerrar o cambiar la interfaz.'};this.render();return false;}
     for(const panel of this.petPanels.values())if(!await panel.savePendingChanges())return false;
     if(!await this.playerNotes.savePendingChanges())return false;
     await this.waitForClassCommands();
@@ -1116,6 +1099,7 @@ export class BrowserApp {
   }
 
   private render(): void {
+    this.merchantPresentation?.beforeRender(this.root);
     for(const panel of this.petPanels.values())panel.beforeParentRender();
     this.playerNotes.beforeParentRender();
     const focusRoot = this.root.getRootNode() as Document | ShadowRoot;
@@ -1142,6 +1126,7 @@ export class BrowserApp {
       ? this.renderWorkspace(snapshot, selected ? localizedCharacter(selected,this.customSpells) : null)
       : `<div class="standalone-notifications">${this.renderNotificationCenter()}</div>${this.renderWelcome()}`;
     this.bindEvents();
+    this.merchantPresentation?.bind(this.root);
     const petHost=this.root.querySelector<HTMLElement>('[data-character-pets]');if(petHost&&selected&&snapshot){const key=snapshot.campaign.id+':'+selected.id;let panel=this.petPanels.get(key);if(!panel){panel=new NextPetsPanel(this.application,this.runtime,selected.id,saved=>{if(saved.campaign.id===this.snapshot?.campaign.id&&saved.campaign.revision>=this.snapshot.campaign.revision)this.handleRemoteCampaignChange(saved);});this.petPanels.set(key,panel);}panel.mount(petHost,snapshot);}
     const notesHost=this.root.querySelector<HTMLElement>('[data-player-notes]');if(notesHost)this.playerNotes.mount(notesHost);
     if (panelFocusSelector) this.root.querySelector<HTMLElement>(panelFocusSelector)?.focus({ preventScroll: true });
@@ -1554,7 +1539,10 @@ export class BrowserApp {
         : this.renderSpellsPlay(character);
     }
     if (this.activeSheetTab === "inventory") return this.sheetMode === "edit" ? this.renderInventory(character) : this.renderInventoryPlay(character);
-    if (this.activeSheetTab === "interactions") return this.renderMerchantInteractions(character, projection);
+    if (this.activeSheetTab === "interactions") {
+      const content=this.renderMerchantInteractions(character);
+      return this.merchantPresentation?this.merchantPresentation.render(content,{key:`next:merchants:${this.runtime.canManageCharacters||this.runtime.allowArchivedCharacters?'gm':'player'}:${this.snapshot!.campaign.id}`,shops:this.customShops.filter(s=>normalizeMerchantInteraction(s.interactions).interaction&&this.linkedMerchantNpc(s)).map(s=>({name:s.name,npc:this.linkedMerchantNpc(s)!.name})),active:this.activeMerchantName,mode:this.merchantMode}):content;
+    }
     if (this.activeSheetTab === "traits") return this.sheetMode === "edit" ? this.renderTraits(character) : this.renderTraitsPlay(character);
     if (this.activeSheetTab === "progression") return this.progressionPanel.render(character);
     if (this.activeSheetTab === "pets") return '<div class="character-pets" data-character-pets></div>';
@@ -1599,7 +1587,7 @@ export class BrowserApp {
   }
 
   private merchantCartSelection(shop: GmShop, character: CharacterV2): MerchantCartSelection {
-    const interaction = this.merchantInteractionForCharacter(shop, character);
+    const interaction = normalizeMerchantInteraction(shop.interactions);
     const selections = (mode: "buy" | "sell", source: readonly CharacterInventoryItemV2[]): MerchantTradeSelection[] => source.flatMap((item) => {
       if (mode === "sell" && item.equipped) {
         this.setMerchantCartQuantity(character, shop, mode, item.id, 0, item.quantity);
@@ -1666,7 +1654,7 @@ export class BrowserApp {
     const currency = currencyFromCopper(Math.max(0, Math.trunc(value)));
     const visible = CURRENCY_DENOMINATIONS.filter((denomination) => currency[denomination.key] > 0);
     const denominations = visible.length ? visible : [CURRENCY_DENOMINATIONS.at(-1)!];
-    return `<span class="merchant-price" aria-label="${escapeHtml(this.formatCurrencyValue(value))}">${denominations.map((denomination) =>
+    return `<span class="merchant-price" data-base-copper="${value}" aria-label="${escapeHtml(this.formatCurrencyValue(value))}">${denominations.map((denomination) =>
       `<span data-coin-kind="${denomination.key}" title="${denomination.label}"><strong>${currency[denomination.key]}</strong><small>${denomination.abbreviation}</small></span>`,
     ).join('<i aria-hidden="true">·</i>')}</span>`;
   }
@@ -1682,34 +1670,8 @@ export class BrowserApp {
     return `<div class="hero-currency-indicator${className ? ` ${className}` : ""}" aria-label="${escapeHtml(label)}: ${accessibleValue}" title="${accessibleValue}"><small>${escapeHtml(label)}</small><span class="currency-compact-value">${compactValue}</span></div>`;
   }
 
-  private merchantSuspicionKey(shop: GmShop): string {
-    return shop.npcId?.trim() || shop.name;
-  }
-
-  private merchantInteractionForCharacter(shop: GmShop, character: CharacterV2): ReturnType<typeof normalizeMerchantInteraction> {
-    const interaction = normalizeMerchantInteraction(shop.interactions);
-    return {
-      ...interaction,
-      theftsThisInteraction: character.commerce.suspicionByMerchant[this.merchantSuspicionKey(shop)] ?? interaction.theftsThisInteraction,
-    };
-  }
-
-  private renderMerchantRollDialog(prepared: PreparedMerchantRoll): string {
-    const quantities = prepared.selections.map((selection) => `<label class="merchant-roll-item"><span>${escapeHtml(this.inventoryDisplayName(selection.item))}</span><input data-merchant-roll-item-id="${escapeHtml(selection.item.id)}" type="number" min="1" max="${selection.item.quantity}" step="1" value="${selection.quantity}"><small>de ${selection.item.quantity}</small></label>`).join("");
-    return `<dialog class="merchant-roll-dialog" open aria-labelledby="merchant-roll-title">
-      <div class="merchant-roll-confirmation">
-        <header><div><small>Acción preparada</small><strong id="merchant-roll-title">${escapeHtml(this.visibleItemNames(prepared.label))}</strong></div><button type="button" class="icon-button" data-merchant-action="cancel-roll" aria-label="Cerrar" title="Cerrar">×</button></header>
-        <div class="merchant-roll-inputs"><label>Modificador del intento<input data-merchant-difficulty type="number" step="1" value="${prepared.difficulty}"></label>${quantities}</div>
-        <p class="merchant-roll-equation" data-merchant-roll-equation>${prepared.breakdown.parts.map((part, index) => `${index ? " + " : ""}(${part.value})`).join("")} = <strong>CD ${prepared.breakdown.total}</strong></p>
-        <div class="merchant-roll-breakdown" data-merchant-roll-breakdown>${prepared.breakdown.parts.map((part) => `<span><b>${escapeHtml(part.label)}</b><strong>${part.value >= 0 ? "+" : ""}${part.value}</strong><small>${escapeHtml(part.explanation)}</small></span>`).join("")}</div>
-        <p class="merchant-roll-versus">Tirada del personaje: <strong data-merchant-roll-expression>${escapeHtml(prepared.rollExpression)}</strong> contra <strong data-merchant-roll-dc>CD ${prepared.breakdown.total}</strong>.</p>
-        <footer><button type="button" data-merchant-action="roll-prepared">Tirar dado</button><button type="button" class="secondary-button" data-merchant-action="cancel-roll">Cancelar</button></footer>
-      </div>
-    </dialog>`;
-  }
-
   private renderMerchantCartReview(shop: GmShop, character: CharacterV2, cart: MerchantCartSelection): string {
-    const interaction = this.merchantInteractionForCharacter(shop, character);
+    const interaction = normalizeMerchantInteraction(shop.interactions);
     const playerFunds = currencyTotalInCopper(character.currency);
     const projectedPlayerFunds = playerFunds + cart.totals.characterCurrencyDeltaCopper;
     const projectedMerchantFunds = interaction.fundsCopper + cart.totals.merchantCurrencyDeltaCopper;
@@ -1724,7 +1686,7 @@ export class BrowserApp {
         ? `Recibís ${this.formatCurrencyValue(cart.totals.characterCurrencyDeltaCopper)}`
         : "No se intercambian monedas";
     const valid = cart.buy.length + cart.sell.length > 0 && projectedPlayerFunds >= 0 && projectedMerchantFunds >= 0 && interaction.barter && interaction.state === "active";
-    return `<dialog class="merchant-cart-dialog merchant-roll-dialog" open aria-labelledby="merchant-cart-title"><div class="merchant-cart-review">
+    return `<dialog class="merchant-cart-dialog" open aria-labelledby="merchant-cart-title"><div class="merchant-cart-review">
       <header><div><small>Confirmación del carrito</small><strong id="merchant-cart-title">Intercambio con ${escapeHtml(shop.name)}</strong></div><button type="button" class="icon-button" data-merchant-action="close-cart-review" aria-label="Cerrar">×</button></header>
       <div class="merchant-cart-columns"><section><h3>Comprás</h3>${cart.buy.length ? `<ul>${lines(cart.buy, "buy")}</ul>` : "<p>Sin objetos.</p>"}<footer>Valor <strong>${this.formatCurrencyValue(cart.totals.buySubtotalCopper)}</strong></footer></section><section><h3>Vendés</h3>${cart.sell.length ? `<ul>${lines(cart.sell, "sell")}</ul>` : "<p>Sin objetos.</p>"}<footer>Valor <strong>${this.formatCurrencyValue(cart.totals.sellSubtotalCopper)}</strong></footer></section></div>
       <section class="merchant-cart-settlement"><h3>Detalle del intercambio</h3><div><span>Diferencia de valor real<strong>${this.formatCurrencyValue(Math.abs(cart.totals.netBaseCopper))}</strong></span><span>Comisión ${interaction.commissionPercent}% sólo sobre la diferencia<strong>${this.formatCurrencyValue(cart.totals.commissionCopper)}</strong></span><span class="merchant-cart-final">Resultado<strong>${settlement}</strong></span></div></section>
@@ -1734,64 +1696,35 @@ export class BrowserApp {
     </div></dialog>`;
   }
 
-  private renderMerchantInteractions(character: CharacterV2, projection: CharacterStatisticsProjection): string {
-    const shops = this.customShops.filter((shop) => normalizeMerchantInteraction(shop.interactions).interaction && this.linkedMerchantNpc(shop));
-    if (!shops.length) return this.renderEmptyPanel("No hay comerciantes con un NPC válido disponibles para interactuar.");
-    const active = shops.find((shop) => shop.name === this.activeMerchantName) ?? null;
-    const stateLabel = { active: "Activo", unconscious: "Inconsciente", dead: "Muerto" } as const;
-    if (!active) return `<section class="play-section merchant-interactions"><div class="section-heading"><div><p class="eyebrow">NPC asociados</p><h2>Comerciantes</h2></div></div><div class="merchant-grid">${shops.map((shop) => {
-      const interaction = this.merchantInteractionForCharacter(shop, character);
-      const npc = this.linkedMerchantNpc(shop)!;
-      const statistics = merchantNpcStatistics(npc);
-      return `<article class="play-card merchant-card" data-merchant-card="${escapeHtml(shop.name)}"><header><div><span class="card-kicker">${escapeHtml(npc.name)}</span><h3>${escapeHtml(shop.name)}</h3></div><div class="merchant-card-heading-tools">${this.renderCopperIndicator(interaction.fundsCopper, "Fondos", "merchant-funds-indicator")}<span class="merchant-state" data-state="${interaction.state}">${stateLabel[interaction.state]}</span></div></header><div class="merchant-compact-facts"><span>Reputación <strong>${interaction.reputation}</strong></span><span>Comisión <strong>${interaction.commissionPercent}%</strong></span><span>Sospecha <strong>+${merchantSuspicionDifficulty(interaction)} CD</strong></span><span>CAR <strong>${statistics.charisma >= 0 ? "+" : ""}${statistics.charisma}</strong></span><span>PER <strong>${statistics.perception >= 0 ? "+" : ""}${statistics.perception}</strong></span></div><button type="button" data-merchant-action="interact">Abrir</button></article>`;
-    }).join("")}</div></section>`;
-    const interaction = this.merchantInteractionForCharacter(active, character);
-    const npc = this.linkedMerchantNpc(active)!;
-    const statistics = merchantNpcStatistics(npc);
-    const canTrade = interaction.barter && interaction.state === "active";
-    const buyAvailable = canTrade || interaction.state === "active" && (interaction.steal || interaction.assault) || merchantCanBeLooted(interaction);
-    const sellAvailable = canTrade || interaction.state === "active" && interaction.plantEvidence;
-    if (this.merchantMode === "buy" && !buyAvailable && sellAvailable) this.merchantMode = "sell";
-    if (this.merchantMode === "sell" && !sellAvailable && buyAvailable) this.merchantMode = "buy";
-    if (!canTrade) this.merchantCartReviewShopName = null;
-    const cart = this.merchantCartSelection(active, character);
-    const merchantInventory = this.merchantInventory(active);
-    const availableItems = this.merchantMode === "buy" ? merchantInventory : character.inventory;
-    const shownItems = availableItems.filter((item) => this.inventoryIsVisible(item));
-    const canUseBuyMode = (interaction.state === "active" && (interaction.barter || interaction.steal || interaction.assault)) || merchantCanBeLooted(interaction);
-    const canUseSellMode = interaction.state === "active" && (interaction.barter || interaction.plantEvidence);
-    const canSelectInCurrentMode = this.merchantMode === "buy" ? canUseBuyMode : canUseSellMode;
-    let commerceCards = shownItems.map((item) => this.renderInventoryPlayCard(character, item, false, {
-      mode: this.merchantMode,
-      unitPriceCopper: inventoryCostInCopper(item.cost),
-      selectedQuantity: this.merchantCartQuantity(character, active, this.merchantMode, item),
-      ownedQuantity: this.merchantMode === "buy" ? character.inventory.filter((owned) => normalizedSearchText(owned.name) === normalizedSearchText(item.name)).reduce((sum, owned) => sum + owned.quantity, 0) : 0,
-      disabled: !canSelectInCurrentMode || (this.merchantMode === "sell" && item.equipped),
-      ...(this.merchantMode === "buy" && interaction.steal && interaction.state === "active"
-        ? { itemChallenge: { action: "pilfer-item" as const, label: "Hurtar", dc: merchantPilferTarget(interaction, statistics.perception, item) } }
-        : this.merchantMode === "sell" && interaction.plantEvidence && interaction.state === "active"
-          ? { itemChallenge: { action: "plant-item" as const, label: "Implantar", dc: merchantPilferTarget(interaction, statistics.perception, item) } }
-          : {}),
-    })).join("");
-    const challengeDc = merchantChallengeTarget(interaction, statistics.charisma);
-    const assaultModifier = strengthBasedIntimidationModifier(projection);
-    const prepared = this.preparedMerchantRoll?.shopName === active.name ? this.preparedMerchantRoll : null;
-    const cartUnits = [...cart.buy, ...cart.sell].reduce((sum, entry) => sum + entry.quantity, 0);
-    const playerFunds = currencyTotalInCopper(character.currency);
-    const projectedPlayerFunds = playerFunds + cart.totals.characterCurrencyDeltaCopper;
-    const projectedMerchantFunds = interaction.fundsCopper + cart.totals.merchantCurrencyDeltaCopper;
-    const cartValid = cartUnits > 0 && interaction.barter && interaction.state === "active" && projectedPlayerFunds >= 0 && projectedMerchantFunds >= 0;
-    const actionButton = (action: string, label: string, dc: number): string => `<button type="button" data-merchant-action="${action}" data-merchant-base-dc="${dc}" data-merchant-dc-label="${escapeHtml(label)}" ${interaction.state === "active" ? "" : "disabled"}><span>${escapeHtml(label)}</span><strong>CD ${dc}</strong></button>`;
+  private renderMerchantInteractions(character: CharacterV2): string {
+    const shops=this.customShops.filter(shop=>normalizeMerchantInteraction(shop.interactions).interaction&&this.linkedMerchantNpc(shop));
+    if(!shops.length)return this.renderEmptyPanel('No hay comerciantes con un NPC válido disponibles para interactuar.');
+    const active=shops.find(shop=>shop.name===this.activeMerchantName)??null;
+    const stateLabel={active:'Activo',unconscious:'Inconsciente',dead:'Muerto'} as const;
+    if(!active)return `<section class="play-section merchant-interactions"><div class="section-heading"><h2>Comerciantes</h2></div><div class="merchant-grid">${shops.map(shop=>{
+      const settings=normalizeMerchantInteraction(shop.interactions),npc=this.linkedMerchantNpc(shop)!;
+      return `<article class="play-card merchant-card" data-merchant-card="${escapeHtml(shop.name)}"><header><div><span class="card-kicker">${escapeHtml(npc.name)}</span><h3>${escapeHtml(shop.name)}</h3></div><div class="merchant-card-heading-tools">${settings.barter&&settings.state==='active'?this.renderCopperIndicator(settings.fundsCopper,'Fondos','merchant-funds-indicator'):''}<span class="merchant-state" data-state="${settings.state}">${stateLabel[settings.state]}</span></div></header><button type="button" data-merchant-action="interact">Abrir</button></article>`;
+    }).join('')}</div></section>`;
+    const interaction=normalizeMerchantInteraction(active.interactions),npc=this.linkedMerchantNpc(active)!;
+    const canTrade=interaction.barter&&interaction.state==='active',canLoot=merchantCanBeLooted(interaction);
+    if(!canTrade)this.merchantMode='buy';
+    const cart=this.merchantCartSelection(active,character),availableItems=this.merchantMode==='buy'?this.merchantInventory(active):character.inventory;
+    const shownItems=availableItems.filter(item=>this.merchantPresentation?item.quantity>0:this.inventoryIsVisible(item));
+    const commerceCards=shownItems.map(item=>this.renderInventoryPlayCard(character,item,false,{
+      mode:this.merchantMode,unitPriceCopper:inventoryCostInCopper(item.cost),selectedQuantity:this.merchantCartQuantity(character,active,this.merchantMode,item),
+      ownedQuantity:this.merchantMode==='buy'?character.inventory.filter(owned=>normalizedSearchText(owned.name)===normalizedSearchText(item.name)).reduce((sum,owned)=>sum+owned.quantity,0):0,
+      disabled:!(canTrade||canLoot)||(this.merchantMode==='sell'&&item.equipped),
+    })).join('');
+    const cartUnits=[...cart.buy,...cart.sell].reduce((sum,entry)=>sum+entry.quantity,0),playerFunds=currencyTotalInCopper(character.currency);
+    const cartValid=cartUnits>0&&canTrade&&playerFunds+cart.totals.characterCurrencyDeltaCopper>=0&&interaction.fundsCopper+cart.totals.merchantCurrencyDeltaCopper>=0;
+    if(!canTrade)this.merchantCartReviewShopName=null;
     return `<section class="play-section merchant-interactions" data-merchant-card="${escapeHtml(active.name)}">
       <div class="section-heading merchant-detail-heading"><div><p class="eyebrow">NPC asociado · ${escapeHtml(npc.name)}</p><h2>${escapeHtml(active.name)}</h2></div><div class="merchant-heading-tools"><span class="merchant-state" data-state="${interaction.state}">${stateLabel[interaction.state]}</span><button type="button" class="secondary-button merchant-back-button" data-merchant-action="back">Volver</button></div></div>
-      <div class="merchant-stat-ledger"><section><small>Trato</small><span><b>Reputación</b><strong>${interaction.reputation}</strong></span><span><b>Comisión</b><strong>${interaction.commissionPercent}%</strong></span><span><b>Sospecha</b><strong>+${merchantSuspicionDifficulty(interaction)} CD</strong></span></section><section><small>Defensas del NPC</small><span><b>CAR</b><strong>${statistics.charisma >= 0 ? "+" : ""}${statistics.charisma}</strong></span><span><b>PER</b><strong>${statistics.perception >= 0 ? "+" : ""}${statistics.perception}</strong></span></section><section><small>Tus pruebas</small><span><b>Persuasión</b><strong>${projection.skills.persuasion >= 0 ? "+" : ""}${projection.skills.persuasion}</strong></span><span><b>Intimidación</b><strong>${projection.skills.intimidation >= 0 ? "+" : ""}${projection.skills.intimidation}</strong></span><span><b>Asalto (FUE)</b><strong>${assaultModifier >= 0 ? "+" : ""}${assaultModifier}</strong></span><span><b>Juego de manos</b><strong>${projection.skills.sleightOfHand >= 0 ? "+" : ""}${projection.skills.sleightOfHand}</strong></span></section></div>
-      <nav class="merchant-commerce-mode-switch" aria-label="Sección del intercambio">${canUseBuyMode ? `<button type="button" data-merchant-mode="buy" class="buy ${this.merchantMode === "buy" ? "active" : ""}" aria-pressed="${this.merchantMode === "buy"}"><span>${canTrade ? "Comprar" : "Inventario del comerciante"}</span><small>${cart.buy.reduce((sum, entry) => sum + entry.quantity, 0)} en carrito</small></button>` : ""}${canUseSellMode ? `<button type="button" data-merchant-mode="sell" class="sell ${this.merchantMode === "sell" ? "active" : ""}" aria-pressed="${this.merchantMode === "sell"}"><span>${canTrade ? "Vender" : "Mis objetos"}</span><small>${cart.sell.reduce((sum, entry) => sum + entry.quantity, 0)} en carrito</small></button>` : ""}</nav>
-      <div class="merchant-operation-summary"><div class="merchant-resource-stack">${this.renderMerchantMoneyMeter("character", playerFunds, canTrade ? cart.totals.characterCurrencyDeltaCopper : 0)}${this.renderMerchantMoneyMeter("merchant", interaction.fundsCopper, canTrade ? cart.totals.merchantCurrencyDeltaCopper : 0)}${this.renderMerchantWeightPreview(character, cart)}</div>${canTrade ? `<button type="button" class="merchant-cart-button" data-merchant-action="open-cart-review" ${cartValid ? "" : "disabled"}><span>Revisar intercambio</span><strong>${cartUnits} objeto${cartUnits === 1 ? "" : "s"}</strong></button>` : ""}</div>
-      <nav class="merchant-action-bar merchant-secondary-actions" aria-label="Otras acciones del comerciante">${interaction.negotiation ? actionButton("persuade", "Persuadir", challengeDc) : ""}${interaction.intimidation ? actionButton("intimidate", "Intimidar", challengeDc) : ""}${interaction.assault && interaction.state === "active" ? `<button type="button" data-merchant-action="assault-selected" data-merchant-base-dc="${challengeDc}" data-merchant-dc-label="Asaltar" disabled><span>Asaltar</span><strong>CD ${challengeDc}</strong></button>` : ""}${merchantCanBeLooted(interaction) ? '<button type="button" data-merchant-action="loot-selected" disabled><span>Saquear</span></button>' : ""}</nav>
-      ${this.renderInventoryDiscoveryTools(character, { allowCatalog: false, showResources: false, source: availableItems })}
-      <div class="inventory-dense-list merchant-inventory-list">${commerceCards || `<div class="sheet-empty"><p>No hay objetos que coincidan con la búsqueda y los filtros.</p></div>`}</div>
-      ${prepared ? this.renderMerchantRollDialog(prepared) : ""}
-      ${this.merchantCartReviewShopName === active.name ? this.renderMerchantCartReview(active, character, cart) : ""}
+      ${canTrade?`<p data-merchant-commission>Comisión ${interaction.commissionPercent}% sobre la diferencia</p><nav class="merchant-commerce-mode-switch" aria-label="Sección del intercambio"><button type="button" data-merchant-mode="buy" class="buy ${this.merchantMode==='buy'?'active':''}" aria-pressed="${this.merchantMode==='buy'}"><span>Comprar</span><small>${cart.buy.reduce((sum,e)=>sum+e.quantity,0)} en carrito</small></button><button type="button" data-merchant-mode="sell" class="sell ${this.merchantMode==='sell'?'active':''}" aria-pressed="${this.merchantMode==='sell'}"><span>Vender</span><small>${cart.sell.reduce((sum,e)=>sum+e.quantity,0)} en carrito</small></button></nav>`:''}
+      <div class="merchant-operation-summary"><div class="merchant-resource-stack">${canTrade?this.renderMerchantMoneyMeter('character',playerFunds,cart.totals.characterCurrencyDeltaCopper)+this.renderMerchantMoneyMeter('merchant',interaction.fundsCopper,cart.totals.merchantCurrencyDeltaCopper):''}${this.renderMerchantWeightPreview(character,canTrade?cart:{...cart,sell:[]})}</div>${canTrade?`<button type="button" class="merchant-cart-button" data-merchant-action="open-cart-review" ${cartValid?'':'disabled'}><span>Revisar intercambio</span><strong>${cartUnits} objeto${cartUnits===1?'':'s'}</strong></button>`:canLoot?'<button type="button" class="merchant-loot-button" data-merchant-action="loot-selected" disabled>Recoger objetos</button>':'<p>No hay un intercambio ni botín disponible.</p>'}</div>
+      ${this.renderInventoryDiscoveryTools(character,{allowCatalog:false,showResources:false,source:availableItems})}
+      <div class="inventory-dense-list merchant-inventory-list">${commerceCards||'<div class="sheet-empty"><p>No hay objetos que coincidan con la búsqueda y los filtros.</p></div>'}</div>
+      ${this.merchantCartReviewShopName===active.name?this.renderMerchantCartReview(active,character,cart):''}
     </section>`;
   }
 
@@ -2326,9 +2259,10 @@ export class BrowserApp {
     character: CharacterV2,
     item: CharacterInventoryItemV2 | EquipmentCatalogDraft,
     catalog = false,
-    commerce?: { mode: "buy" | "sell"; unitPriceCopper: number; selectedQuantity: number; ownedQuantity: number; disabled: boolean; itemChallenge?: { action: "pilfer-item" | "plant-item"; label: string; dc: number } },
+    commerce?: { mode: "buy" | "sell"; unitPriceCopper: number; selectedQuantity: number; ownedQuantity: number; disabled: boolean },
   ): string {
     const unidentified = !itemIsIdentified(item);
+    const showDescriptions=this.showInventoryDescriptions||Boolean(commerce&&this.merchantPresentation);
     if (unidentified && "id" in item && !this.runtime.canManageCharacters) item = unidentifiedItemView(item);
     const owned = !catalog && "id" in item;
     const ownedItem = owned ? item as CharacterInventoryItemV2 : null;
@@ -2349,7 +2283,7 @@ export class BrowserApp {
     const featureDescriptions = new Map([...item.features].sort((a, b) => a.order - b.order).map(feature => {
       const extra = inventoryPlayerText(inventorySupplementalText(feature.description, displayedText));
       displayedText.push(extra);
-      return [feature.id, this.showInventoryDescriptions ? extra : ""];
+      return [feature.id, showDescriptions ? extra : ""];
     }));
     const interactiveFeaturesHtml = !commerce && ownedItem?.features.length ? `<div class="inventory-capability-groups">${[
       { label: "Efectos pasivos", features: ownedItem.features.filter((feature) => feature.kind === "passive") },
@@ -2361,12 +2295,12 @@ export class BrowserApp {
       return `<article class="inventory-feature-capability"><header><div><span class="card-kicker">${escapeHtml(inventoryFeatureKindLabel(feature.kind))}</span><h4>${escapeHtml(feature.name)}</h4></div></header>${extra ? `<div class="rich-inventory-text">${commerce ? extra.split(/\r?\n\s*\r?\n/).filter(Boolean).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("") : this.renderInventoryRichText(extra, `${item.name}: ${feature.name}`)}</div>` : ""}${feature.rolls.length ? `<div class="inventory-feature-controls">${feature.rolls.map((roll) => commerce ? `<span class="card-badge">${escapeHtml(roll.label)}: ${escapeHtml(roll.expression)}</span>` : `<button type="button" class="roll-button" data-roll-name="${escapeHtml(`${item.name}: ${roll.label}`)}" data-roll-expression="${escapeHtml(roll.expression)}" data-roll-mode="${roll.mode}">${escapeHtml(roll.label)}</button>`).join("")}</div>` : ""}</article>`;
     }).join("")}</section></div>` : "";
     const featuresHtml = interactiveFeaturesHtml || previewFeaturesHtml;
-    const commerceControl = commerce && ownedItem ? `<div class="inventory-card-controls merchant-item-controls"><div class="merchant-quantity-control ${commerce.disabled ? "disabled" : ""}" aria-label="Cantidad de ${escapeHtml(ownedItem.name)}"><div><button type="button" data-merchant-quantity-step="-1" aria-label="Quitar una unidad de ${escapeHtml(ownedItem.name)}" ${commerce.disabled || commerce.selectedQuantity <= 0 ? "disabled" : ""}>−</button><button type="button" data-merchant-quantity-step="1" aria-label="Agregar una unidad de ${escapeHtml(ownedItem.name)}" ${commerce.disabled || commerce.selectedQuantity >= quantity ? "disabled" : ""}>+</button></div><input type="number" inputmode="numeric" data-merchant-select-quantity min="0" max="${quantity}" step="1" value="${commerce.selectedQuantity}" aria-label="Cantidad a intercambiar de ${escapeHtml(ownedItem.name)}" ${commerce.disabled ? "disabled" : ""}><small>de ${quantity}</small></div>${commerce.itemChallenge ? `<button type="button" class="secondary-button merchant-item-challenge-button" data-merchant-action="${commerce.itemChallenge.action}" data-merchant-item-id="${escapeHtml(ownedItem.id)}" data-base-item-dc="${commerce.itemChallenge.dc}" ${commerce.selectedQuantity > 0 ? "" : "disabled"}><span>${escapeHtml(commerce.itemChallenge.label)}</span><strong>CD ${commerce.itemChallenge.dc}</strong></button>` : ""}</div>` : "";
+    const commerceControl = commerce && ownedItem ? `<div class="inventory-card-controls merchant-item-controls"><div class="merchant-quantity-control ${commerce.disabled ? "disabled" : ""}" aria-label="Cantidad de ${escapeHtml(ownedItem.name)}"><div><button type="button" data-merchant-quantity-step="-1" aria-label="Quitar una unidad de ${escapeHtml(ownedItem.name)}" ${commerce.disabled || commerce.selectedQuantity <= 0 ? "disabled" : ""}>−</button><button type="button" data-merchant-quantity-step="1" aria-label="Agregar una unidad de ${escapeHtml(ownedItem.name)}" ${commerce.disabled || commerce.selectedQuantity >= quantity ? "disabled" : ""}>+</button></div><input type="number" inputmode="numeric" data-merchant-select-quantity min="0" max="${quantity}" step="1" value="${commerce.selectedQuantity}" aria-label="Cantidad a intercambiar de ${escapeHtml(ownedItem.name)}" ${commerce.disabled ? "disabled" : ""}><small>de ${quantity}</small></div></div>` : "";
     const effectAvailable = Boolean(ownedItem?.equipped && (!ownedItem.requiresAttunement || ownedItem.attuned));
     const effectActive = Boolean(effectAvailable && ownedItem?.effect.active);
     const effectText = ownedItem ? inventorySupplementalText(ownedItem.effect.description, displayedText) : "";
     const effectHtml = !commerce && ownedItem?.effect.description ? `<div class="effect-control compact-effect ${effectAvailable ? "" : "unavailable"}"><span>${escapeHtml(effectText || "Efecto del objeto")}</span><select data-effect-toggle="inventory" aria-label="Estado del efecto" title="${effectAvailable ? "Estado del efecto" : "El objeto debe estar equipado y, cuando corresponda, sintonizado"}" ${effectAvailable ? "" : "disabled"}><option value="off" ${effectActive ? "" : "selected"}>Inactivo</option><option value="on" ${effectActive ? "selected" : ""}>Activo</option></select></div>` : "";
-    const descriptionHtml = description && this.showInventoryDescriptions ? this.renderCollapsibleInventoryDescription(description, ownedItem?.id ?? `catalog:${normalizedSearchText(item.name)}`, inventoryEquipmentDefinition(item), item) : "";
+    const descriptionHtml = description && showDescriptions ? this.renderCollapsibleInventoryDescription(description, ownedItem?.id ?? `catalog:${normalizedSearchText(item.name)}`, inventoryEquipmentDefinition(item), item) : "";
     const transferControl = ownedItem ? `<details class="inventory-item-transfer"><summary>Transferir</summary><div><select data-item-transfer-target aria-label="Personaje destinatario"><option value="">Destinatario…</option>${targets}</select><div><input data-item-transfer-quantity type="number" min="1" max="${quantity}" step="1" value="1" aria-label="Cantidad a transferir"><button type="button" data-transfer-inventory-item disabled>Confirmar</button></div></div></details>` : "";
     const inventoryHeaderControl = ownedItem ? `<div class="inventory-card-controls"><div class="inventory-card-primary"><label class="inventory-card-quantity"><span>Cant.</span><input data-inventory-quantity-input type="number" min="1" step="1" value="${quantity}" aria-label="Cantidad de ${escapeHtml(this.inventoryDisplayName(item))}"></label><button type="button" ${unidentified ? "disabled" : ""} class="inventory-state-toggle ${ownedItem.equipped ? "active" : ""}" data-inventory-action="equip" aria-pressed="${ownedItem.equipped}" aria-label="${ownedItem.equipped ? "Quitar" : "Equipar"} ${escapeHtml(this.inventoryDisplayName(item))}" title="${ownedItem.equipped ? "Quitar" : "Equipar"}">${ownedItem.equipped ? "✓" : "✕"}</button></div>${transferControl}</div>` : '<span class="inventory-catalog-state">No adquirido</span>';
     const actionsHtml = commerce ? "" : `<div class="inventory-row-actions">${catalog ? `<button type="button" data-add-catalog-inventory="${escapeHtml(this.inventoryDisplayName(item))}">Agregar</button>` : `${ownedItem?.usable && !equipmentConsumableRule(ownedItem) && !equipmentFoodCapability(ownedItem) ? `<button type="button" data-inventory-action="use" ${useDisabled ? "disabled" : ""} title="${useDisabled && !ownedItem.consumable && !ownedItem.equipped ? "Debe estar equipado" : "Usar objeto"}">Usar</button>` : ""}${ownedItem?.requiresAttunement && ownedItem.equipped ? `<button type="button" class="secondary-button" data-inventory-action="attune">${ownedItem.attuned ? "Desintonizar" : "Sintonizar"}</button>` : ""}`}</div>`;
@@ -3372,10 +3306,13 @@ export class BrowserApp {
     this.root.querySelectorAll<HTMLButtonElement>('[data-merchant-card] button[data-merchant-action]').forEach((button) => {
       button.addEventListener("click", () => void this.handleMerchantButton(button));
     });
+    this.root.querySelector<HTMLSelectElement>('[data-merchant-select]')?.addEventListener('change',event=>{
+      if(this.merchantBusy)return;
+      this.activeMerchantName=(event.target as HTMLSelectElement).value;this.merchantCartReviewShopName=null;this.render();
+    });
     this.root.querySelectorAll<HTMLButtonElement>("[data-merchant-mode]").forEach((button) => {
       button.addEventListener("click", () => {
         this.merchantMode = button.dataset.merchantMode === "sell" ? "sell" : "buy";
-        this.preparedMerchantRoll = null;
         this.render();
       });
     });
@@ -3410,11 +3347,8 @@ export class BrowserApp {
       input.addEventListener("input", normalize);
       input.addEventListener("change", normalize);
     });
-    this.root.querySelectorAll<HTMLInputElement>("[data-merchant-difficulty], [data-merchant-roll-item-id]").forEach((input) => {
-      input.addEventListener("input", () => this.updatePreparedMerchantRollUi());
-      input.addEventListener("change", () => this.updatePreparedMerchantRollUi());
-    });
     this.updateMerchantSelectionUi();
+    this.updateMerchantBusyUi();
     this.root.querySelector<HTMLButtonElement>("[data-toggle-inventory-descriptions]")?.addEventListener("click", () => {
       this.showInventoryDescriptions = !this.showInventoryDescriptions;
       try {
@@ -3678,11 +3612,6 @@ export class BrowserApp {
     return key ? this.customShops.find((shop) => shop.name === key) ?? null : null;
   }
 
-  private merchantDifficultyFromElement(element: HTMLElement): number {
-    const value = Number(element.closest<HTMLElement>("[data-merchant-card]")?.querySelector<HTMLInputElement>("[data-merchant-difficulty]")?.value ?? 0);
-    return Number.isSafeInteger(value) ? value : 0;
-  }
-
   private async persistMerchantShop(shop: GmShop, previousKey = shop.name): Promise<void> {
     if (!this.runtime.saveShop) throw new Error("El comerciante no admite cambios desde este entorno.");
     const previous = this.customShops.find((entry) => entry.name === previousKey) ?? null;
@@ -3691,30 +3620,7 @@ export class BrowserApp {
     const before = normalizeMerchantInteraction(previous?.interactions);
     const after = normalizeMerchantInteraction(shop.interactions);
     if (before.commissionPercent !== after.commissionPercent) this.appendActionLog(`${shop.name} · Comisión: ${before.commissionPercent}% → ${after.commissionPercent}%`);
-    if (before.reputation !== after.reputation) this.appendActionLog(`${shop.name} · Reputación: ${before.reputation} → ${after.reputation}`);
-    if (before.theftsThisInteraction !== after.theftsThisInteraction) this.appendActionLog(`${shop.name} · Intentos sospechosos: ${before.theftsThisInteraction} → ${after.theftsThisInteraction} (penalización CD +${merchantSuspicionDifficulty(after)})`);
     if (before.fundsCopper !== after.fundsCopper) this.appendActionLog(`${shop.name} · Fondos: ${before.fundsCopper} PC → ${after.fundsCopper} PC`);
-  }
-
-  private async persistMerchantSuspicion(shop: GmShop, attempts: number): Promise<void> {
-    if (!this.snapshot || !this.selectedCharacterId) throw new Error("No hay un personaje seleccionado.");
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    if (!character) throw new Error("El personaje ya no está disponible.");
-    const key = this.merchantSuspicionKey(shop);
-    const previous = character.commerce.suspicionByMerchant[key] ?? 0;
-    const updatedCharacter: CharacterV2 = {
-      ...character,
-      commerce: {
-        ...character.commerce,
-        suspicionByMerchant: { ...character.commerce.suspicionByMerchant, [key]: Math.max(0, Math.trunc(attempts)) },
-      },
-    };
-    this.acceptCharacterSnapshot(await this.application.restoreCharacterState({
-      characterId: character.id,
-      expectedCharacterRevision: character.revision,
-      expectedCampaignChecksum: this.snapshot.checksum,
-      character: updatedCharacter,
-    }), `${shop.name} · Sospecha: ${previous} → ${Math.max(0, Math.trunc(attempts))}`);
   }
 
   private async persistMerchantInventory(shop: GmShop, inventory: CharacterInventoryItemV2[]): Promise<void> {
@@ -3745,36 +3651,27 @@ export class BrowserApp {
   }
 
   private merchantSelection(): MerchantTradeSelection[] {
-    const shop = this.activeMerchantName ? this.customShops.find((entry) => entry.name === this.activeMerchantName) : null;
-    if (!shop || !this.snapshot || !this.selectedCharacterId) return [];
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    if (!character) return [];
-    const interaction = this.merchantInteractionForCharacter(shop, character);
-    const cart = this.merchantCartSelection(shop, character);
-    return (this.merchantMode === "buy" ? cart.buy : cart.sell).map((entry) => ({
-      ...entry,
-      unitPriceCopper: merchantUnitPriceInCopper(entry.item.cost, this.merchantMode, interaction.commissionPercent),
-    }));
+    const shop=this.activeMerchantName?this.customShops.find(entry=>entry.name===this.activeMerchantName):null;
+    const character=this.snapshot&&this.selectedCharacterId?this.snapshot.campaign.characters[this.selectedCharacterId]:null;
+    if(!shop||!character)return [];
+    return this.merchantMode==='buy'?this.merchantCartSelection(shop,character).buy:this.merchantCartSelection(shop,character).sell;
   }
 
-  private merchantItemSelection(element: HTMLElement): MerchantTradeSelection | null {
-    const shop = this.merchantFromElement(element);
-    const character = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-    const source = shop ? (this.merchantMode === "buy" ? this.merchantInventory(shop) : character?.inventory ?? []) : [];
-    const row = element.closest<HTMLElement>("[data-merchant-commerce-item]");
-    const item = row ? source.find((entry) => entry.id === row.dataset.merchantCommerceItem) : null;
-    if (!shop || !character || !item) return null;
-    const quantity = this.merchantCartQuantity(character, shop, this.merchantMode, item);
-    if (quantity < 1) return null;
-    const interaction = character ? this.merchantInteractionForCharacter(shop, character) : normalizeMerchantInteraction(shop.interactions);
-    return { item, quantity, unitPriceCopper: merchantUnitPriceInCopper(item.cost, "buy", interaction.commissionPercent) };
+  private updateMerchantBusyUi():void{
+    const locked=this.merchantBusy;
+    this.root.querySelector('.nm-merchants')?.setAttribute('aria-busy',String(locked));
+    for(const control of this.root.querySelectorAll<HTMLInputElement|HTMLButtonElement|HTMLSelectElement>('[data-merchant-card] button,[data-merchant-card] input,[data-merchant-card] select')){
+      if(control.matches('[data-next-list],[data-merchant-query],.nf-panel input,.nf-panel button'))continue;
+      if(locked){if(!control.hasAttribute('data-merchant-busy-disabled'))control.dataset.merchantBusyDisabled=String(control.disabled);control.disabled=true;}
+      else if(control.hasAttribute('data-merchant-busy-disabled')){control.disabled=control.dataset.merchantBusyDisabled==='true';delete control.dataset.merchantBusyDisabled;}
+    }
   }
 
   private updateMerchantSelectionUi(): void {
     const selection = this.merchantSelection();
     const character = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
     const shop = this.activeMerchantName ? this.customShops.find((entry) => entry.name === this.activeMerchantName) : null;
-    const interaction = character && shop ? this.merchantInteractionForCharacter(shop, character) : normalizeMerchantInteraction(shop?.interactions);
+    const interaction = character && shop ? normalizeMerchantInteraction(shop.interactions) : normalizeMerchantInteraction(shop?.interactions);
     this.root.querySelectorAll<HTMLElement>("[data-merchant-commerce-item]").forEach((row) => {
       const input = row.querySelector<HTMLInputElement>("[data-merchant-select-quantity]");
       const quantity = Number(input?.value ?? 0);
@@ -3784,74 +3681,8 @@ export class BrowserApp {
       if (decrease) decrease.disabled = !input || input.disabled || quantity <= 0;
       if (increase) increase.disabled = !input || input.disabled || quantity >= maximum;
     });
-    const npc = shop ? this.linkedMerchantNpc(shop) : null;
-    if (shop && npc) {
-      const perception = merchantNpcStatistics(npc).perception;
-      this.root.querySelectorAll<HTMLButtonElement>('[data-merchant-action="pilfer-item"], [data-merchant-action="plant-item"]').forEach((itemButton) => {
-        const entry = this.merchantItemSelection(itemButton);
-        itemButton.disabled = !entry || interaction.state !== "active";
-        if (!entry) return;
-        const dc = merchantPilferTarget(interaction, perception, entry.item, entry.quantity);
-        const label = itemButton.dataset.merchantAction === "plant-item" ? "Implantar" : "Hurtar";
-        itemButton.innerHTML = `<span>${label}</span><strong>CD ${dc}</strong>`;
-      });
-      const assaultButton = this.root.querySelector<HTMLButtonElement>('[data-merchant-action="assault-selected"]');
-      if (assaultButton) assaultButton.disabled = this.merchantMode !== "buy" || !merchantAssaultSelectionAllowed(interaction, selection);
-      const lootButton = this.root.querySelector<HTMLButtonElement>('[data-merchant-action="loot-selected"]');
-      if (lootButton) lootButton.disabled = this.merchantMode !== "buy" || !selection.length || !merchantCanBeLooted(interaction);
-    }
-  }
-
-  private updatePreparedMerchantRollUi(): void {
-    const prepared = this.preparedMerchantRoll;
-    if (!prepared) return;
-    const shop = this.customShops.find((entry) => entry.name === prepared.shopName);
-    const dialog = this.root.querySelector<HTMLElement>(".merchant-roll-dialog");
-    if (!shop || !dialog) return;
-    const rawDifficulty = Number(dialog.querySelector<HTMLInputElement>("[data-merchant-difficulty]")?.value ?? 0);
-    const difficulty = Number.isSafeInteger(rawDifficulty) ? rawDifficulty : 0;
-    let valid = Number.isSafeInteger(rawDifficulty);
-    const selections = prepared.selections.map((selection) => {
-      const input = [...dialog.querySelectorAll<HTMLInputElement>("[data-merchant-roll-item-id]")]
-        .find((candidate) => candidate.dataset.merchantRollItemId === selection.item.id);
-      const quantity = Number(input?.value ?? selection.quantity);
-      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > selection.item.quantity) valid = false;
-      return { ...selection, quantity };
-    });
-    try {
-      const interaction = this.snapshot && this.selectedCharacterId
-        ? this.merchantInteractionForCharacter(shop, this.snapshot.campaign.characters[this.selectedCharacterId]!)
-        : normalizeMerchantInteraction(shop.interactions);
-      if (prepared.challenge === "assault" && !merchantAssaultSelectionAllowed(interaction, selections)) valid = false;
-      const preview = this.merchantChallengePreview(shop, prepared.challenge, difficulty, selections[0]);
-      prepared.difficulty = difficulty;
-      prepared.selections = selections;
-      prepared.breakdown = preview.breakdown;
-      prepared.rollExpression = preview.rollExpression;
-      const equation = dialog.querySelector<HTMLElement>("[data-merchant-roll-equation]");
-      const breakdown = dialog.querySelector<HTMLElement>("[data-merchant-roll-breakdown]");
-      const expression = dialog.querySelector<HTMLElement>("[data-merchant-roll-expression]");
-      const dc = dialog.querySelector<HTMLElement>("[data-merchant-roll-dc]");
-      if (equation) equation.innerHTML = `${preview.breakdown.parts.map((part, index) => `${index ? " + " : ""}(${part.value})`).join("")} = <strong>CD ${preview.breakdown.total}</strong>`;
-      if (breakdown) breakdown.innerHTML = preview.breakdown.parts.map((part) => `<span><b>${escapeHtml(part.label)}</b><strong>${part.value >= 0 ? "+" : ""}${part.value}</strong><small>${escapeHtml(part.explanation)}</small></span>`).join("");
-      if (expression) expression.textContent = preview.rollExpression;
-      if (dc) dc.textContent = `CD ${preview.breakdown.total}`;
-    } catch {
-      valid = false;
-    }
-    const rollButton = dialog.querySelector<HTMLButtonElement>('[data-merchant-action="roll-prepared"]');
-    if (rollButton) rollButton.disabled = !valid;
-  }
-
-  private async adjustSelectedCharacterCopper(quantity: number, label: string): Promise<void> {
-    if (!this.snapshot || !this.selectedCharacterId) throw new Error("No hay un personaje seleccionado.");
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    if (!character) throw new Error("El personaje ya no está disponible.");
-    const result = await this.application.applyCharacterResource({
-      characterId: character.id, expectedCharacterRevision: character.revision, expectedCampaignChecksum: this.snapshot.checksum,
-      action: { kind: "adjust-currency", denomination: "copper", quantity },
-    });
-    this.acceptCharacterSnapshot(result.snapshot, label);
+    const lootButton=this.root.querySelector<HTMLButtonElement>('[data-merchant-action="loot-selected"]');
+    if(lootButton)lootButton.disabled=this.merchantMode!=='buy'||!selection.length||!merchantCanBeLooted(interaction);
   }
 
   private async addMerchantItemToCharacter(source: CharacterInventoryItemV2, quantity: number): Promise<void> {
@@ -3871,37 +3702,14 @@ export class BrowserApp {
     this.acceptCharacterSnapshot(snapshot, `Recibir de comerciante: ${source.name} ×${quantity}`);
   }
 
-  private async removeMerchantItemFromCharacter(itemId: string, quantity: number): Promise<CharacterInventoryItemV2> {
-    if (!this.snapshot || !this.selectedCharacterId) throw new Error("No hay un personaje seleccionado.");
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    const item = character?.inventory.find((entry) => entry.id === itemId);
-    if (!character || !item || item.equipped) throw new Error("El objeto ofrecido ya no está disponible o está equipado.");
-    if (quantity > item.quantity) throw new Error(`Sólo hay ${item.quantity} unidad(es) de ${item.name}.`);
-    const command = { characterId: character.id, itemId: item.id, expectedCharacterRevision: character.revision, expectedCampaignChecksum: this.snapshot.checksum };
-    const snapshot = quantity === item.quantity
-      ? await this.application.removeInventoryItem(command)
-      : await this.application.upsertInventoryItem({ ...command, item: { ...item, quantity: item.quantity - quantity } });
-    this.acceptCharacterSnapshot(snapshot, `Entregar a comerciante: ${item.name} ×${quantity}`);
-    return item;
-  }
-
-  private adjustMerchantInventory(shop: GmShop, selections: readonly { item: CharacterInventoryItemV2; quantity: number }[], direction: "remove" | "add"): CharacterInventoryItemV2[] {
-    const inventory = this.merchantInventory(shop).map((item) => structuredClone(item));
-    if (direction === "remove") {
-      for (const selection of selections) {
-        const item = inventory.find((entry) => entry.id === selection.item.id);
-        if (!item || selection.quantity > item.quantity) throw new Error(`${selection.item.name} ya no tiene stock suficiente.`);
-        item.quantity -= selection.quantity;
-      }
-      return inventory.filter((item) => item.quantity > 0).map((item, order) => ({ ...item, order }));
+  private adjustMerchantInventory(shop:GmShop,selections:readonly {item:CharacterInventoryItemV2;quantity:number}[]):CharacterInventoryItemV2[]{
+    const inventory=this.merchantInventory(shop).map(item=>structuredClone(item));
+    for(const selection of selections){
+      const item=inventory.find(entry=>entry.id===selection.item.id);
+      if(!item||selection.quantity>item.quantity)throw new Error(`${selection.item.name} ya no tiene stock suficiente.`);
+      item.quantity-=selection.quantity;
     }
-    for (const selection of selections) {
-      const transferable = { ...selection.item, equipped: false, attuned: false };
-      const stack = inventory.find((entry) => inventoryItemsCanStack({ ...transferable, group: entry.group }, entry));
-      if (stack) stack.quantity += selection.quantity;
-      else inventory.push({ ...structuredClone(selection.item), id: `inv_${crypto.randomUUID().replaceAll("-", "")}`, order: inventory.length, quantity: selection.quantity, equipped: false, attuned: false });
-    }
-    return inventory;
+    return inventory.filter(item=>item.quantity>0).map((item,order)=>({...item,order}));
   }
 
   private clearMerchantCart(shop: GmShop, character: CharacterV2): void {
@@ -3912,7 +3720,7 @@ export class BrowserApp {
   }
 
   private merchantCartValidationSignature(shop: GmShop, character: CharacterV2, cart: MerchantCartSelection): string {
-    const interaction = this.merchantInteractionForCharacter(shop, character);
+    const interaction = normalizeMerchantInteraction(shop.interactions);
     const line = (entry: MerchantTradeSelection) => [entry.item.id, entry.item.quantity, entry.quantity, inventoryCostInCopper(entry.item.cost)];
     return JSON.stringify({
       buy: cart.buy.map(line),
@@ -3938,7 +3746,7 @@ export class BrowserApp {
       this.merchantCartReviewShopName = currentShop.name;
       throw new Error("El inventario, los precios o los fondos cambiaron. El carrito fue actualizado; revisalo nuevamente.");
     }
-    const interaction = this.merchantInteractionForCharacter(currentShop, character);
+    const interaction = normalizeMerchantInteraction(currentShop.interactions);
     if (!interaction.barter || interaction.state !== "active") throw new Error("El comerciante no está disponible para comerciar.");
     if (!cart.buy.length && !cart.sell.length) throw new Error("El carrito está vacío.");
     const playerFunds = currencyTotalInCopper(character.currency);
@@ -3973,7 +3781,7 @@ export class BrowserApp {
       }
     } else {
       const originalMerchantInventory = this.merchantInventory(currentShop).map((item) => structuredClone(item));
-      const afterBuys = this.adjustMerchantInventory(currentShop, cart.buy, "remove");
+      const afterBuys = this.adjustMerchantInventory(currentShop, cart.buy);
       const merchantInventoryAfterCart = (() => {
         const inventory = afterBuys.map((item) => structuredClone(item));
         for (const selection of cart.sell) {
@@ -4032,23 +3840,12 @@ export class BrowserApp {
     this.appendActionLog(`Intercambio con ${currentShop.name}: ${units} objeto(s) · comisión neta ${this.formatCopper(cart.totals.commissionCopper)}`);
   }
 
-  private async executeMerchantTransaction(
-    shop: GmShop,
-    selection = this.merchantSelection(),
-    operation: "trade" | "loot" | "pilfer" | "assault" = "trade",
-  ): Promise<void> {
-    if (!selection.length) throw new Error("Seleccioná al menos un objeto y una cantidad válida.");
-    const total = selection.reduce((sum, entry) => sum + entry.unitPriceCopper * entry.quantity, 0);
-    const chargeCurrency = operation === "trade";
-    const currentShop = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-    const interaction = normalizeMerchantInteraction(currentShop.interactions);
-    if (operation === "trade" && (!interaction.barter || interaction.state !== "active")) {
-      throw new Error("El comerciante no está disponible para comerciar.");
-    }
-    if (operation === "loot" && !merchantCanBeLooted(interaction)) {
-      throw new Error("El comerciante no puede ser saqueado en su estado actual.");
-    }
-    if (operation === "loot" && this.runtime.executeMerchantTrade) {
+  private async executeMerchantLoot(shop:GmShop,selection=this.merchantSelection()):Promise<void> {
+    if(!selection.length)throw new Error('Seleccioná al menos un objeto y una cantidad válida.');
+    const currentShop=this.customShops.find(entry=>entry.name===shop.name)??shop;
+    if(!merchantCanBeLooted(normalizeMerchantInteraction(currentShop.interactions)))throw new Error('El comerciante no puede ser saqueado en su estado actual.');
+    if(this.merchantMode!=='buy')throw new Error('Seleccioná objetos del NPC para recogerlos.');
+    if(this.runtime.executeMerchantTrade){
       const character = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
       const npc = this.linkedMerchantNpc(currentShop);
       if (!this.snapshot || !character || !npc) throw new Error("El personaje o el comerciante ya no están disponibles.");
@@ -4061,157 +3858,25 @@ export class BrowserApp {
       this.clearMerchantCart(currentShop, character);
       return;
     }
-    if (operation === "pilfer" && (!interaction.steal || interaction.state !== "active")) {
-      throw new Error("No se puede hurtar al comerciante en su estado actual.");
-    }
-    if (operation === "assault" && (!interaction.assault || interaction.state !== "active" || !merchantAssaultSelectionAllowed(interaction, selection))) {
-      throw new Error(`El asalto admite hasta ${interaction.assaultMaxItems} objetos y ${interaction.assaultMaxWeight} lb.`);
-    }
-    if (this.merchantMode === "buy") {
-      const character = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-      if (!character || (chargeCurrency && currencyTotalInCopper(character.currency) < total)) throw new Error("El personaje no tiene suficientes monedas.");
-      const originalInventory = this.merchantInventory(shop).map((item) => structuredClone(item));
-      const updatedInventory = this.adjustMerchantInventory(shop, selection, "remove");
-      await this.persistMerchantInventory(shop, updatedInventory);
-      try {
-        if (chargeCurrency && total) await this.adjustSelectedCharacterCopper(-total, `Comprar en ${shop.name}: ${this.formatCopper(total)}`);
-        for (const entry of selection) await this.addMerchantItemToCharacter(entry.item, entry.quantity);
-        if (chargeCurrency && total) await this.persistMerchantShop({ ...currentShop, interactions: { ...interaction, fundsCopper: merchantFundsAfterTrade(interaction, "buy", total) } });
-      } catch (error) {
-        await this.persistMerchantInventory(shop, originalInventory).catch(() => undefined);
-        throw error;
-      }
-    } else {
-      if (chargeCurrency && !merchantCanPay(interaction, total)) throw new Error(`El comerciante sólo dispone de ${this.formatCopper(interaction.fundsCopper)}.`);
-      const originalInventory = this.merchantInventory(shop).map((item) => structuredClone(item));
-      const updatedInventory = this.adjustMerchantInventory(shop, selection, "add");
-      await this.persistMerchantInventory(shop, updatedInventory);
-      try {
-        for (const entry of selection) await this.removeMerchantItemFromCharacter(entry.item.id, entry.quantity);
-        if (chargeCurrency && total) await this.adjustSelectedCharacterCopper(total, `Vender a ${shop.name}: ${this.formatCopper(total)}`);
-        if (chargeCurrency && total) await this.persistMerchantShop({ ...currentShop, interactions: { ...interaction, fundsCopper: merchantFundsAfterTrade(interaction, "sell", total) } });
-      } catch (error) {
-        await this.persistMerchantInventory(shop, originalInventory).catch(() => undefined);
-        throw error;
-      }
-    }
-    const units = selection.reduce((sum, entry) => sum + entry.quantity, 0);
-    const freeOperationLabel = operation === "loot" ? "Saquear" : operation === "pilfer" ? "Hurtar" : "Asaltar";
-    this.appendActionLog(operation === "trade"
-      ? `${this.merchantMode === "buy" ? "Comprar" : "Vender"} en ${shop.name}: ${this.formatCopper(total)}`
-      : `${freeOperationLabel} en ${shop.name}: ${units} objeto(s), sin transferencia de dinero`);
-  }
-
-  private async resolveMerchantChallenge(name: string, total: number): Promise<void> {
-    const pending = this.pendingMerchantChallenges.get(name);
-    if (!pending) return;
-    this.pendingMerchantChallenges.delete(name);
-    const success = total >= pending.dc;
-    this.appendActionLog(`${pending.label}: ${total} contra CD ${pending.dc} · ${success ? "éxito" : "fallo"}`, "roll");
-    try {
-      const detail = await pending.onResolved?.(success);
-      if (success) await pending.onSuccess?.();
-      this.message = { kind: "success", text: `${pending.label}: ${total} contra CD ${pending.dc} · ${success ? "éxito" : "fallo"}.${detail ? ` ${detail}` : ""}` };
-    } catch (error) {
-      this.message = { kind: "error", text: formatError(error) };
-    }
-    await this.refreshStorageUsage();
-    this.render();
-  }
-
-  private merchantChallengePreview(
-    shop: GmShop,
-    challenge: MerchantChallenge,
-    difficulty: number,
-    itemSelection?: { item: CharacterInventoryItemV2; quantity: number },
-  ): { breakdown: MerchantDifficultyBreakdown; modifier: number; rollExpression: string } {
-    if (!this.snapshot || !this.selectedCharacterId) throw new Error("No hay un personaje seleccionado.");
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    if (!character) throw new Error("El personaje ya no está disponible.");
-    const interaction = this.merchantInteractionForCharacter(shop, character);
-    const npc = this.linkedMerchantNpc(shop);
-    if (!npc) throw new Error("El comerciante no tiene un NPC asociado válido.");
-    const statistics = merchantNpcStatistics(npc);
-    const discrete = challenge === "pilfer" || challenge === "plant-evidence";
-    const breakdown = discrete && itemSelection
-      ? merchantPilferBreakdown(interaction, statistics.perception, itemSelection.item, itemSelection.quantity, difficulty)
-      : merchantChallengeBreakdown(interaction, discrete ? statistics.perception : statistics.charisma, difficulty);
-    const projection = projectCharacterStatistics(character);
-    const skill: SkillKey = challenge === "persuasion" ? "persuasion"
-      : challenge === "intimidation" || challenge === "assault" ? "intimidation" : "sleightOfHand";
-    const modifier = challenge === "assault" ? strengthBasedIntimidationModifier(projection) : projection.skills[skill];
-    return { breakdown, modifier, rollExpression: `1d20${modifier >= 0 ? "+" : ""}${modifier}` };
-  }
-
-  private async rollMerchantChallenge(
-    shop: GmShop,
-    challenge: MerchantChallenge,
-    difficulty: number,
-    onSuccess?: () => Promise<void>,
-    onResolved?: (success: boolean) => Promise<string | void>,
-    pilferSelection?: { item: CharacterInventoryItemV2; quantity: number },
-  ): Promise<void> {
-    if (!this.snapshot || !this.selectedCharacterId) return;
-    const character = this.snapshot.campaign.characters[this.selectedCharacterId];
-    if (!character) return;
-    const preview = this.merchantChallengePreview(shop, challenge, difficulty, pilferSelection);
-    const dc = preview.breakdown.total;
-    const projection = projectCharacterStatistics(character);
-    const skill: SkillKey = challenge === "persuasion" ? "persuasion"
-      : challenge === "intimidation" || challenge === "assault" ? "intimidation" : "sleightOfHand";
-    const modifier = preview.modifier;
-    const label = challenge === "persuasion" ? "Persuadir" : challenge === "intimidation" ? "Intimidar" : challenge === "pilfer" ? "Hurtar" : challenge === "assault" ? "Asaltar" : "Implantar pruebas";
-    const rollName = `${label}: ${character.name} vs ${shop.name} · ${this.nextHistoryId++}`;
-    const baseMode = projectAdjustedRollMode(character, "skills", [skill, SKILL_DEFINITIONS[skill].label], character.checks.skills[skill].rollMode);
-    const useInspiration = character.combat.inspiration && this.armedInspirationCharacterIds.has(character.id);
-    const manualState = this.manualRollModes.get(character.id) ?? null;
-    const manualMode = manualState?.mode ?? "normal";
-    const mode = combineRollModes(baseMode, manualMode, useInspiration ? "advantage" : "normal");
-    this.pendingMerchantChallenges.set(rollName, { dc, label, ...(onSuccess ? { onSuccess } : {}), ...(onResolved ? { onResolved } : {}) });
-    try {
-      const result = await this.runtime.diceRoller.roll({ name: rollName, expressions: [preview.rollExpression], mode });
-      const nextManualState = consumeManualRollMode(manualState);
-      if (nextManualState) this.manualRollModes.set(character.id, nextManualState);
-      else this.manualRollModes.delete(character.id);
-      if (useInspiration) await this.consumeInspiration(character.id);
-      const total = result.totals[0];
-      if (total !== undefined) await this.resolveMerchantChallenge(rollName, total);
-      else {
-        this.appendActionLog(`${label} con ${shop.name}: tirada enviada contra CD ${dc}`, "roll");
-        this.message = { kind: "success", text: `${label}: tirada enviada contra CD ${dc}.` };
-        this.render();
-      }
-    } catch (error) {
-      this.pendingMerchantChallenges.delete(rollName);
-      this.message = { kind: "error", text: formatError(error) };
-      this.render();
-    }
+    const original=this.merchantInventory(currentShop).map(item=>structuredClone(item));
+    await this.persistMerchantInventory(currentShop,this.adjustMerchantInventory(currentShop,selection));
+    try{for(const entry of selection)await this.addMerchantItemToCharacter(entry.item,entry.quantity);}
+    catch(error){await this.persistMerchantInventory(currentShop,original).catch(()=>undefined);throw error;}
+    const character=this.snapshot&&this.selectedCharacterId?this.snapshot.campaign.characters[this.selectedCharacterId]:null;
+    if(character)this.clearMerchantCart(currentShop,character);
+    this.appendActionLog(`Saquear en ${shop.name}: ${selection.reduce((sum,entry)=>sum+entry.quantity,0)} objeto(s), sin transferencia de dinero`);
   }
 
   private async handleMerchantButton(button: HTMLButtonElement): Promise<void> {
+    if(this.merchantBusy||button.disabled)return;
     const shop = this.merchantFromElement(button);
     const action = button.dataset.merchantAction;
     if (!shop || !action) return;
     const character = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-    const interaction = character ? this.merchantInteractionForCharacter(shop, character) : normalizeMerchantInteraction(shop.interactions);
-    const difficulty = this.merchantDifficultyFromElement(button);
+    this.merchantBusy=['confirm-cart','loot-selected'].includes(action);this.updateMerchantBusyUi();
     try {
-      if (action === "roll-prepared") {
-        const prepared = this.preparedMerchantRoll;
-        if (!prepared || prepared.shopName !== shop.name) return;
-        this.updatePreparedMerchantRollUi();
-        this.preparedMerchantRoll = null;
-        await prepared.execute(prepared.difficulty, prepared.selections);
-        return;
-      }
-      if (action === "cancel-roll") {
-        this.preparedMerchantRoll = null;
-        this.render();
-        return;
-      }
       if (action === "interact") {
         this.activeMerchantName = shop.name;
-        this.preparedMerchantRoll = null;
         this.merchantMode = "buy";
         this.appendActionLog(`Abrir comerciante: ${shop.name}`);
         this.message = null;
@@ -4220,12 +3885,11 @@ export class BrowserApp {
       }
       if (action === "back") {
         this.activeMerchantName = null;
-        this.preparedMerchantRoll = null;
         this.merchantCartReviewShopName = null;
         this.render();
         return;
       }
-      if (action === "open-cart-review" || action === "transact") {
+      if (action === "open-cart-review") {
         this.merchantCartReviewShopName = shop.name;
         this.render();
         return;
@@ -4254,110 +3918,15 @@ export class BrowserApp {
         this.render();
         return;
       }
-      if ((action === "persuade" || action === "negotiate") && interaction.negotiation && interaction.state === "active") {
-        const preview = this.merchantChallengePreview(shop, "persuasion", difficulty);
-        this.preparedMerchantRoll = { shopName: shop.name, label: "Persuadir", challenge: "persuasion", difficulty, selections: [], rollExpression: preview.rollExpression, breakdown: preview.breakdown, execute: (nextDifficulty) => this.rollMerchantChallenge(shop, "persuasion", nextDifficulty, undefined, async (success) => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const settings = normalizeMerchantInteraction(current.interactions);
-          const updated = merchantAfterPersuasion(settings, success);
-          await this.persistMerchantShop({ ...current, interactions: updated });
-          return success
-            ? `Comisión reducida de ${settings.commissionPercent}% a ${updated.commissionPercent}%.`
-            : `La comisión permanece en ${settings.commissionPercent}%.`;
-        }) };
-        this.render();
-        return;
-      }
-      if (action === "intimidate" && interaction.intimidation && interaction.state === "active") {
-        const preview = this.merchantChallengePreview(shop, "intimidation", difficulty);
-        this.preparedMerchantRoll = { shopName: shop.name, label: "Intimidar", challenge: "intimidation", difficulty, selections: [], rollExpression: preview.rollExpression, breakdown: preview.breakdown, execute: (nextDifficulty) => this.rollMerchantChallenge(shop, "intimidation", nextDifficulty, undefined, async (success) => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const settings = normalizeMerchantInteraction(current.interactions);
-          const updated = merchantAfterIntimidation(settings, success);
-          await this.persistMerchantShop({ ...current, interactions: updated });
-          return success
-            ? `Comisión reducida de ${settings.commissionPercent}% a ${updated.commissionPercent}%; reputación ${settings.reputation} → ${updated.reputation}.`
-            : `La comisión permanece en ${settings.commissionPercent}%; reputación ${settings.reputation} → ${updated.reputation}.`;
-        }) };
-        this.render();
-        return;
-      }
-      if (action === "loot-selected" && merchantCanBeLooted(interaction)) {
-        if (this.merchantMode !== "buy") throw new Error("Cambiá a Comprar para seleccionar objetos del NPC.");
-        await this.executeMerchantTransaction(shop, this.merchantSelection(), "loot");
-        this.message = { kind: "success", text: "Objetos saqueados y agregados al inventario." };
-        this.render();
-        return;
-      }
-      if (action === "pilfer-item" && interaction.steal && interaction.state === "active") {
-        if (this.merchantMode !== "buy") throw new Error("Cambiá a Comprar para seleccionar objetos del NPC.");
-        const selected = this.merchantItemSelection(button);
-        if (!selected) throw new Error("Elegí una cantidad válida para hurtar.");
-        const preview = this.merchantChallengePreview(shop, "pilfer", difficulty, selected);
-        this.preparedMerchantRoll = { shopName: shop.name, label: `Hurtar ${selected.item.name}`, challenge: "pilfer", difficulty, selections: [selected], rollExpression: preview.rollExpression, breakdown: preview.breakdown, execute: async (nextDifficulty, selections) => {
-          const currentSelection = selections[0];
-          if (!currentSelection) throw new Error("Elegí una cantidad válida para hurtar.");
-          await this.rollMerchantChallenge(shop, "pilfer", nextDifficulty, async () => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          await this.executeMerchantTransaction(current, [currentSelection], "pilfer");
-        }, async () => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const liveCharacter = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-          const settings = liveCharacter ? this.merchantInteractionForCharacter(current, liveCharacter) : normalizeMerchantInteraction(current.interactions);
-          const updated = merchantAfterPilferAttempt(settings);
-          await this.persistMerchantShop({ ...current, interactions: { ...updated, theftsThisInteraction: 0 } });
-          await this.persistMerchantSuspicion(current, updated.theftsThisInteraction);
-        }, currentSelection);
-        } };
-        this.render();
-        return;
-      }
-      if (action === "assault-selected" && interaction.assault && interaction.state === "active") {
-        if (this.merchantMode !== "buy") throw new Error("Cambiá a Comprar para seleccionar objetos del NPC.");
-        const selection = this.merchantSelection();
-        if (!merchantAssaultSelectionAllowed(interaction, selection)) throw new Error(`El asalto admite hasta ${interaction.assaultMaxItems} objetos y ${interaction.assaultMaxWeight} lb.`);
-        const preview = this.merchantChallengePreview(shop, "assault", difficulty);
-        this.preparedMerchantRoll = { shopName: shop.name, label: "Asaltar selección", challenge: "assault", difficulty, selections: selection, rollExpression: preview.rollExpression, breakdown: preview.breakdown, execute: (nextDifficulty, selections) => this.rollMerchantChallenge(shop, "assault", nextDifficulty, async () => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const liveCharacter = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-          const settings = liveCharacter ? this.merchantInteractionForCharacter(current, liveCharacter) : normalizeMerchantInteraction(current.interactions);
-          if (!merchantAssaultSelectionAllowed(settings, selections)) throw new Error(`El asalto admite hasta ${settings.assaultMaxItems} objetos y ${settings.assaultMaxWeight} lb.`);
-          await this.executeMerchantTransaction(current, selections, "assault");
-        }, async () => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const settings = normalizeMerchantInteraction(current.interactions);
-          await this.persistMerchantShop({ ...current, interactions: merchantAfterAssaultAttempt(settings) });
-        }) };
-        this.render();
-        return;
-      }
-      if (action === "plant-item" && interaction.plantEvidence && interaction.state === "active") {
-        if (this.merchantMode !== "sell") throw new Error("Cambiá a Vender para seleccionar objetos del personaje.");
-        const selected = this.merchantItemSelection(button);
-        if (!selected) throw new Error("Elegí una cantidad válida para implantar.");
-        const preview = this.merchantChallengePreview(shop, "plant-evidence", difficulty, selected);
-        this.preparedMerchantRoll = { shopName: shop.name, label: `Implantar ${selected.item.name}`, challenge: "plant-evidence", difficulty, selections: [selected], rollExpression: preview.rollExpression, breakdown: preview.breakdown, execute: async (nextDifficulty, selections) => {
-          const currentSelection = selections[0];
-          if (!currentSelection) throw new Error("Elegí una cantidad válida para implantar.");
-          await this.rollMerchantChallenge(shop, "plant-evidence", nextDifficulty, async () => {
-          const updatedInventory = this.adjustMerchantInventory(shop, [currentSelection], "add");
-          await this.persistMerchantInventory(shop, updatedInventory);
-          await this.removeMerchantItemFromCharacter(currentSelection.item.id, currentSelection.quantity);
-        }, async () => {
-          const current = this.customShops.find((entry) => entry.name === shop.name) ?? shop;
-          const liveCharacter = this.snapshot && this.selectedCharacterId ? this.snapshot.campaign.characters[this.selectedCharacterId] : null;
-          const settings = liveCharacter ? this.merchantInteractionForCharacter(current, liveCharacter) : normalizeMerchantInteraction(current.interactions);
-          const updated = merchantAfterPlantAttempt(settings);
-          await this.persistMerchantShop({ ...current, interactions: { ...updated, theftsThisInteraction: 0 } });
-          await this.persistMerchantSuspicion(current, updated.theftsThisInteraction);
-        }, currentSelection);
-        } };
-        this.render();
+      if(action==='loot-selected'){
+        await this.executeMerchantLoot(shop);
+        this.message={kind:'success',text:'Objetos recogidos y agregados al inventario.'};this.render();
       }
     } catch (error) {
       this.message = { kind: "error", text: formatError(error) };
       this.render();
     }
+    finally{this.merchantBusy=false;this.updateMerchantBusyUi();}
   }
 
   private inventoryDisplayName(item: { name: string; identification?: { identified: boolean; name: string; appearance: string } }): string {

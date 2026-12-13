@@ -72,7 +72,7 @@ function parseBlobRoot(raw: string | null): JsonObject {
   return parsed.data;
 }
 
-async function snapshotFromRoot(root: JsonObject): Promise<CampaignSnapshot | null> {
+function envelopeFromRoot(root: JsonObject): string | null {
   const embedded = root[V2_CAMPAIGN_BLOB_PROPERTY];
   if (embedded === undefined) return null;
 
@@ -82,11 +82,17 @@ async function snapshotFromRoot(root: JsonObject): Promise<CampaignSnapshot | nu
       `The embedded v2 campaign is invalid: ${parsed.error.issues[0]?.message ?? "unknown error"}`,
     );
   }
-  return decodeCampaignEnvelope(JSON.stringify(parsed.data));
+  return JSON.stringify(parsed.data);
+}
+
+async function snapshotFromRoot(root: JsonObject): Promise<CampaignSnapshot | null> {
+  const envelope=envelopeFromRoot(root);
+  return envelope===null?null:decodeCampaignEnvelope(envelope);
 }
 
 export class BlobCampaignRepository implements CampaignRepository {
   private cachedUsedBytes: number | null = null;
+  private loadedBlob: {raw:string|null; bytes:number; envelope:string|null} | undefined;
 
   constructor(
     private readonly store: StringBlobStore,
@@ -96,8 +102,16 @@ export class BlobCampaignRepository implements CampaignRepository {
 
   async load(): Promise<CampaignSnapshot | null> {
     const raw = await this.store.getBlob();
-    this.cachedUsedBytes = raw === null ? 0 : textEncoder.encode(raw).byteLength;
-    return snapshotFromRoot(parseBlobRoot(raw));
+    if(this.loadedBlob?.raw===raw){
+      this.cachedUsedBytes=this.loadedBlob.bytes;
+      return this.loadedBlob.envelope===null?null:decodeCampaignEnvelope(this.loadedBlob.envelope);
+    }
+    const bytes=raw===null?0:textEncoder.encode(raw).byteLength;
+    this.cachedUsedBytes=bytes;
+    const envelope=envelopeFromRoot(parseBlobRoot(raw));
+    const snapshot=envelope===null?null:await decodeCampaignEnvelope(envelope);
+    this.loadedBlob=bytes<=TALESPIRE_CAMPAIGN_STORAGE_LIMIT_BYTES?{raw,bytes,envelope}:undefined;
+    return snapshot;
   }
 
   async getStorageUsage(): Promise<CampaignStorageUsage> {

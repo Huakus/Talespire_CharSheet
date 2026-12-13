@@ -11,7 +11,7 @@ import type { CharacterInventoryItemV2 } from "../domain/character/character-inv
 import { inventoryItemsCanStack } from "../domain/character/character-inventory";
 import type { SpellDefinition } from "../domain/character/character-spell-model";
 import { SPELL_SOURCE_TAGS, isOldSpell, spellSourceTag, spellSourceLabel } from "../domain/spells/spell-source";
-import { inventoryCostInCopper, merchantChallengeTarget, merchantNpcStatistics, normalizeMerchantInteraction } from "../domain/commerce/merchant-interaction";
+import { inventoryCostInCopper, normalizeMerchantInteraction } from "../domain/commerce/merchant-interaction";
 import {
   equipmentRarityLabel, normalizeEquipmentDefinition, normalizeEquipmentRarity, type EquipmentCatalogDraft,
 } from "../domain/equipment/equipment-catalog";
@@ -30,7 +30,7 @@ import {
   readTopLevelInventoryBonuses,
 } from "./inventory-capability-editor";
 
-export type GmSection = "encounter" | "characters" | "content" | "lore" | "notes" | "tools";
+export type GmSection = "encounter" | "characters" | "monsters" | "content" | "lore" | "notes" | "tools";
 export type GmContentSection = "spell" | "equipment" | "shop";
 export type GmToolSection = "checklist" | "tables" | "travel" | "npc" | "reference" | "docs";
 
@@ -322,15 +322,11 @@ export class GmToolsPanel {
     return `<article class="inventory-row gm-catalog-card ${isCatalogFavorite(item) ? "favorite" : ""}" data-gm-content-card data-search="${escapeHtml(search)}"><header class="inventory-row-header"><div class="inventory-row-main"><div><strong>${escapeHtml(item.name)}</strong>${this.renderFavoriteButton("equipment", item.name, isCatalogFavorite(item))}</div><span class="inventory-category">${escapeHtml(item.category)}</span><span class="rarity-badge" data-rarity="${escapeHtml(normalizeEquipmentRarity(item.rarity))}">${escapeHtml(equipmentRarityLabel(item.rarity))}</span><span class="catalog-origin ${escapeHtml(meta.origin)}">${escapeHtml(meta.origin)}</span></div>${this.renderCatalogCardActions("equipment", item.name, meta.contentKey)}</header><div class="inventory-row-stats"><span><small>Peso</small>${item.unitWeight} lb</span><span><small>Costo</small>${item.cost.quantity} ${escapeHtml(item.cost.unit)}</span>${item.weapon ? `<span><small>Daño</small>${escapeHtml(item.weapon.damageExpression)} ${escapeHtml(item.weapon.damageType)}</span>` : ""}${item.consumable ? "<span>Consumible</span>" : ""}</div>${tags.length ? `<div class="catalog-tags">${tags.map((tag) => `<span>${escapeHtml(equipmentTagLabel(tag))}</span>`).join("")}</div>` : ""}${this.showContentDescriptions ? `<p class="card-description">${escapeHtml(item.description || "Sin descripción.")}</p>` : ""}</article>`;
   }
 
-  private renderShopCard(shop: GmShop): string {
-    const tags = this.shopVisibleTags(shop);
-    const interaction = normalizeMerchantInteraction(shop.interactions);
-    const npc = this.linkedMerchantNpc(shop);
-    const items = npc?.inventory ?? [];
-    const statistics = npc ? merchantNpcStatistics(npc) : { charisma: 0, perception: 0 };
-    const enabled = [interaction.negotiation ? "Negociar" : "", interaction.barter ? "Trueque" : "", interaction.loot ? "Loot" : "", interaction.steal ? "Robo" : ""].filter(Boolean);
-    const search = [shop.name, ...tags, ...items.flatMap((item) => [item.name, item.category, ...item.properties])].join(" ").toLocaleLowerCase();
-    return `<article class="play-card gm-catalog-card gm-shop-card ${this.isShopFavorite(shop) ? "favorite" : ""}" data-gm-content-card data-search="${escapeHtml(search)}"><header><div><span class="card-kicker">${npc ? `NPC asociado · ${escapeHtml(npc.name)} · ` : "Sin NPC asociado · "}${items.reduce((sum, item) => sum + item.quantity, 0)} objetos</span><div class="gm-card-title-row"><h3>${escapeHtml(shop.name)}</h3>${this.renderFavoriteButton("shop", shop.name, this.isShopFavorite(shop))}</div></div>${this.renderCatalogCardActions("shop", shop.name)}</header><div class="gm-card-facts"><span><small>Reputación</small>${interaction.reputation}</span><span><small>Comisión</small>${interaction.commissionPercent}%</span><span><small>Fondos</small>${interaction.fundsCopper} PC</span><span><small>CAR del NPC</small>${statistics.charisma >= 0 ? "+" : ""}${statistics.charisma}</span><span><small>PER del NPC</small>${statistics.perception >= 0 ? "+" : ""}${statistics.perception}</span><span><small>CD negociación</small>${merchantChallengeTarget(interaction, statistics.charisma)}</span><span><small>CD hurto base</small>${merchantChallengeTarget(interaction, statistics.perception)}</span></div>${tags.length ? `<div class="catalog-tags">${tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("")}</div>` : ""}<div class="gm-shop-category-tags">${enabled.map((label) => `<span>${label}</span>`).join("")}</div>${this.showContentDescriptions ? `<p class="card-description">${escapeHtml(items.slice(0, 8).map((item) => `${item.name} ×${item.quantity}`).join(" · ") || "Sin objetos")}${items.length > 8 ? "…" : ""}</p>` : ""}</article>`;
+  private renderShopCard(shop:GmShop):string {
+    const tags=this.shopVisibleTags(shop),interaction=normalizeMerchantInteraction(shop.interactions),npc=this.linkedMerchantNpc(shop),items=npc?.inventory??[];
+    const enabled=[interaction.barter?'Comprar y vender':'',interaction.loot?'Botín':''].filter(Boolean);
+    const search=[shop.name,...tags,...items.flatMap(item=>[item.name,item.category,...item.properties])].join(' ').toLocaleLowerCase();
+    return `<article class="play-card gm-catalog-card gm-shop-card ${this.isShopFavorite(shop)?'favorite':''}" data-gm-content-card data-search="${escapeHtml(search)}"><header><div><span class="card-kicker">${npc?`NPC asociado · ${escapeHtml(npc.name)} · `:'Sin NPC asociado · '}${items.reduce((sum,item)=>sum+item.quantity,0)} objetos</span><div class="gm-card-title-row"><h3>${escapeHtml(shop.name)}</h3>${this.renderFavoriteButton('shop',shop.name,this.isShopFavorite(shop))}</div></div>${this.renderCatalogCardActions('shop',shop.name)}</header><div class="gm-card-facts"><span><small>Comisión</small>${interaction.commissionPercent}%</span><span><small>Fondos</small>${interaction.fundsCopper} PC</span></div>${tags.length?`<div class="catalog-tags">${tags.map(tag=>`<span>${escapeHtml(tag)}</span>`).join('')}</div>`:''}<div class="gm-shop-category-tags">${enabled.map(label=>`<span>${label}</span>`).join('')}</div>${this.showContentDescriptions?`<p class="card-description">${escapeHtml(items.slice(0,8).map(item=>`${item.name} ×${item.quantity}`).join(' · ')||'Sin objetos')}${items.length>8?'…':''}</p>`:''}</article>`;
   }
 
   private renderSpellView(spell: SpellDefinition): string {
@@ -414,20 +410,14 @@ export class GmToolsPanel {
   }
 
   private renderShopForm(shop: GmShop | null): string {
-    const interaction = normalizeMerchantInteraction(shop?.interactions);
-    const selectedNpcId = this.shopInventoryNpcId || shop?.npcId || "";
-    const npcKey = normalizedSearch(selectedNpcId);
-    const npc = this.content.monsters.find(monster => normalizedSearch(monster.id) === npcKey || normalizedSearch(monster.name) === npcKey) ?? null;
-    const statistics = npc ? merchantNpcStatistics(npc) : null;
-    const toggle = (name: keyof typeof interaction, label: string) => `<label class="gm-editor-toggle"><input name="${name}" type="checkbox" ${interaction[name] ? "checked" : ""}><span>${label}</span></label>`;
-    const npcOptions = this.content.monsters.map(monster => ({ value: monster.id || monster.name, label: monster.name }));
-    return `<form data-gm-form="shop" class="gm-editor-form gm-content-editor gm-shop-editor"><input type="hidden" name="previousKey" value="${escapeHtml(shop?.name ?? "")}">${editorToolbar("Comerciante")}
-      ${editorSection("Identidad y disponibilidad", `<div class="gm-editor-grid">${editorInput("name", "Nombre", shop?.name ?? "", "required", true)}${editorSelect("merchantState", "Estado del NPC", [{ value: "active", label: "Activo" }, { value: "unconscious", label: "Inconsciente" }, { value: "dead", label: "Muerto" }], interaction.state)}<label class="gm-field-wide">NPC asociado<select name="npcId" required><option value="">Seleccionar NPC…</option>${npcOptions.map(n => `<option value="${escapeHtml(n.value)}" ${n.value === selectedNpcId ? "selected" : ""}>${escapeHtml(n.label)}</option>`).join("")}</select></label>${editorNumber("reputation", "Reputación del grupo", interaction.reputation, 'step="1"')}</div><div class="gm-editor-toggles">${toggle("interaction", "Comerciante disponible")}</div>${statistics ? `<p class="merchant-derived-stats"><strong>${escapeHtml(npc!.name)}</strong> · CAR ${statistics.charisma >= 0 ? "+" : ""}${statistics.charisma} · PER ${statistics.perception >= 0 ? "+" : ""}${statistics.perception}</p>` : '<p class="merchant-derived-stats">Seleccioná un NPC para administrar sus existencias. CAR y Percepción se toman de su ficha.</p>'}`)}
-      ${editorSection("Comercio", `<div class="gm-editor-grid">${editorNumber("commissionPercent", "Comisión (%)", interaction.commissionPercent, 'min="0" max="100" step="0.1"')}${editorNumber("fundsCopper", "Fondos (PC)", interaction.fundsCopper)}${editorNumber("merchantDifficulty", "Ajuste de dificultad", interaction.difficulty, 'step="1"')}</div><div class="gm-editor-toggles">${toggle("barter", "Comprar y vender")}${toggle("negotiation", "Persuadir")}${toggle("intimidation", "Intimidar")}</div>`, { collapsible: true, open: true })}
-      ${editorSection("Negociación y reputación", `<div class="gm-editor-grid">${editorNumber("negotiationStep", "Reducción por Persuasión (%)", interaction.negotiationStep, 'min="0" max="100" step="0.1"')}${editorNumber("intimidationReputationLoss", "Pérdida de reputación al intimidar", interaction.intimidationReputationLoss)}</div><p class="merchant-rule-note">Persuadir aplica la reducción configurada. Intimidar reduce el doble y descuenta la reputación indicada al tener éxito; al fallar descuenta el doble.</p>`, { collapsible: true })}
-      ${editorSection("Acciones sobre el inventario", `<div class="gm-editor-toggles">${toggle("loot", "Saquear")}${toggle("steal", "Hurtar")}${toggle("assault", "Asaltar")}${toggle("plantEvidence", "Implantar pruebas")}</div><div class="gm-editor-grid">${editorNumber("assaultMaxItems", "Máximo de objetos al asaltar", interaction.assaultMaxItems, 'min="1" step="1"')}${editorNumber("assaultMaxWeight", "Peso máximo al asaltar (lb)", interaction.assaultMaxWeight, 'min="0.1" step="0.1"')}</div><p class="merchant-rule-note">Hurtar e Implantar suman +2 a la CD por sospecha en cada intento. Asaltar usa Intimidación con Fuerza, transfiere objetos sin dinero y reduce 5 puntos de reputación.</p>`, { collapsible: true, open: interaction.assault || interaction.steal || interaction.plantEvidence })}
+    const interaction=normalizeMerchantInteraction(shop?.interactions),selectedNpcId=this.shopInventoryNpcId||shop?.npcId||'';
+    const toggle=(name:keyof typeof interaction,label:string)=>`<label class="gm-editor-toggle"><input name="${name}" type="checkbox" ${interaction[name]?'checked':''}><span>${label}</span></label>`;
+    const npcOptions=this.content.monsters.map(monster=>({value:monster.id||monster.name,label:monster.name}));
+    return `<form data-gm-form="shop" class="gm-editor-form gm-content-editor gm-shop-editor"><input type="hidden" name="previousKey" value="${escapeHtml(shop?.name??'')}">${editorToolbar('Comerciante')}
+      ${editorSection('Identidad y disponibilidad',`<div class="gm-editor-grid">${editorInput('name','Nombre',shop?.name??'','required',true)}${editorSelect('merchantState','Estado del NPC',[{value:'active',label:'Activo'},{value:'unconscious',label:'Inconsciente'},{value:'dead',label:'Muerto'}],interaction.state)}<label class="gm-field-wide">NPC asociado<select name="npcId" required><option value="">Seleccionar NPC…</option>${npcOptions.map(n=>`<option value="${escapeHtml(n.value)}" ${n.value===selectedNpcId?'selected':''}>${escapeHtml(n.label)}</option>`).join('')}</select></label></div><div class="gm-editor-toggles">${toggle('interaction','Disponible para los jugadores')}${toggle('barter','Comprar y vender')}${toggle('loot','Permitir recoger objetos si está inconsciente o muerto')}</div>`)}
+      ${editorSection('Precios y fondos',`<div class="gm-editor-grid">${editorNumber('commissionPercent','Comisión (%)',interaction.commissionPercent,'min="0" max="100" step="0.1"')}${editorNumber('fundsCopper','Fondos (PC)',interaction.fundsCopper)}</div>`,{collapsible:true,open:true})}
       ${this.renderShopInventory(shop)}
-      ${editorSection("Etiquetas de campaña", editorInput("catalogTags", "Etiquetas", this.shopVisibleTags(shop ?? { name: "", categories: {} }).join(", "), 'placeholder="Separadas por comas"', true), { collapsible: true })}
+      ${editorSection('Etiquetas de campaña',editorInput('catalogTags','Etiquetas',this.shopVisibleTags(shop??{name:'',categories:{}}).join(', '),'placeholder="Separadas por comas"',true),{collapsible:true})}
     </form>`;
   }
 
@@ -760,17 +750,9 @@ export class GmToolsPanel {
       categories: structuredClone(existing?.categories ?? {}),
       tags,
       interactions: normalizeMerchantInteraction({
-        interaction: data.get("interaction") === "on", negotiation: data.get("negotiation") === "on",
-        intimidation: data.get("intimidation") === "on",
-        barter: data.get("barter") === "on", loot: data.get("loot") === "on", steal: data.get("steal") === "on",
-        assault: data.get("assault") === "on", plantEvidence: data.get("plantEvidence") === "on", reputation: Math.trunc(number(data.get("reputation"))),
-        difficulty: Math.trunc(number(data.get("merchantDifficulty"))), commissionPercent: number(data.get("commissionPercent"), 20),
-        negotiationStep: number(data.get("negotiationStep"), 5),
-        intimidationReputationLoss: Math.max(0, Math.trunc(number(data.get("intimidationReputationLoss"), 1))),
-        fundsCopper: Math.max(0, Math.trunc(number(data.get("fundsCopper"), 10_000))),
-        theftsThisInteraction: existing?.interactions?.theftsThisInteraction ?? 0,
-        assaultMaxItems: Math.max(1, Math.trunc(number(data.get("assaultMaxItems"), 3))),
-        assaultMaxWeight: Math.max(0.1, number(data.get("assaultMaxWeight"), 20)), state: String(data.get("merchantState") ?? "active"),
+        interaction:data.get('interaction')==='on',barter:data.get('barter')==='on',loot:data.get('loot')==='on',
+        commissionPercent:number(data.get('commissionPercent'),20),fundsCopper:Math.max(0,Math.trunc(number(data.get('fundsCopper'),10_000))),
+        state:String(data.get('merchantState')??'active'),
       }),
     };
     try {

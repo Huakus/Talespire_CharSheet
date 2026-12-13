@@ -4,19 +4,22 @@ import type { EncounterApplication } from "../../application/encounter/encounter
 import type { BrowserAppRuntime } from "../browser-app";
 import type { GmAppRuntime } from "../gm-app";
 import { NextApp } from "./next-app";
+import {NextSessionHistory} from "./next-session-history";
 import type { NextWorkspace, NextSpellUpdate } from "./next-workspace-contract";
 
 function workspace(application:CampaignApplication,runtime:BrowserAppRuntime,gm?:{application:EncounterApplication;runtime:GmAppRuntime}):NextWorkspace {
   let loaded:Promise<NextWorkspace>|null=null,instance:NextWorkspace|null=null,stopped=false;
   const equipmentListeners=new Set<(update:import('./next-equipment-runtime').EquipmentUpdate)=>void>();
   const listeners=new Set<(update:NextSpellUpdate)=>void>();
-  const get=()=>loaded??=import('./next-workspace').then(module=>{const view=module.createNextWorkspace(application,runtime,gm);view.subscribeSpellUpdates?.(update=>listeners.forEach(listener=>listener(update)));view.subscribeEquipmentUpdates?.(update=>equipmentListeners.forEach(listener=>listener(update)));instance=view;if(stopped)view.stop();return view;});
-  return {subscribeEquipmentUpdates(listener){equipmentListeners.add(listener);return()=>equipmentListeners.delete(listener);},subscribeSpellUpdates(listener){listeners.add(listener);return()=>listeners.delete(listener);},perform:async(request,command)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).perform(request,command);},open:async (request,anchor)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).open(request,anchor);},savePendingChanges:async()=>loaded?(await loaded).savePendingChanges():true,stop(){stopped=true;listeners.clear();equipmentListeners.clear();if(instance)instance.stop();else if(loaded)void loaded.then(view=>view.stop()).catch(()=>{});}};
+  const get=()=>loaded??=import('./next-workspace').then(module=>{const view=module.createNextWorkspace(application,runtime,gm);view.subscribeSpellUpdates?.(update=>listeners.forEach(listener=>listener(update)));view.subscribeEquipmentUpdates?.(update=>equipmentListeners.forEach(listener=>listener(update)));view.subscribeSectionUpdates?.(snapshot=>sectionListeners.forEach(listener=>listener(snapshot)));instance=view;if(stopped)view.stop();return view;});
+  const sectionListeners=new Set<Parameters<NonNullable<NextWorkspace['subscribeSectionUpdates']>>[0]>();
+  return {mountSection:async(host,request)=>{if(!stopped)await (await get()).mountSection?.(host,request);},detachSection:()=>instance?.detachSection?.(),subscribeSectionUpdates(listener){sectionListeners.add(listener);return()=>sectionListeners.delete(listener);},mountCombat:async (host,section)=>{if(!stopped)await (await get()).mountCombat?.(host,section);},detachCombat:()=>instance?.detachCombat?.(),subscribeEquipmentUpdates(listener){equipmentListeners.add(listener);return()=>equipmentListeners.delete(listener);},subscribeSpellUpdates(listener){listeners.add(listener);return()=>listeners.delete(listener);},perform:async(request,command)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).perform(request,command);},open:async (request,anchor)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).open(request,anchor);},savePendingChanges:async()=>loaded?(await loaded).savePendingChanges():true,stop(){stopped=true;sectionListeners.clear();listeners.clear();equipmentListeners.clear();if(instance)instance.stop();else if(loaded)void loaded.then(view=>view.stop()).catch(()=>{});}};
 }
 
 export function createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime): NextApp {
+  const history = new NextSessionHistory(application); application = history.application;
   return new NextApp(root, {
-    role: "player", loadCampaign: () => application.loadCampaign(),
+    role: "player", history, loadCampaign: () => application.loadCampaign(),
     pets:{application,runtime},
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application, diceRoller: runtime.diceRoller },
@@ -39,6 +42,7 @@ export function createPlayer(root: HTMLElement, application: CampaignApplication
 
 export function createGm(root: HTMLElement, application: EncounterApplication, runtime: GmAppRuntime,
   reader: CampaignApplication): NextApp {
+  const history = new NextSessionHistory(reader); reader = history.application;
   const playerRuntime:BrowserAppRuntime={
     storageLabel:'Campaña',diceRoller:runtime.diceRoller,allowArchivedCharacters:true,canManageCharacters:!!runtime.manageCharacter,
     ...(runtime.listPreferences ? { listPreferences: runtime.listPreferences } : {}),
@@ -51,7 +55,7 @@ export function createGm(root: HTMLElement, application: EncounterApplication, r
     ...(runtime.loadGmContent?{loadCustomContent:async()=>{const content=await runtime.loadGmContent!();return {spells:content.spells,equipment:content.equipment,monsters:content.monsters,shops:content.shops};}}:{}),
   };
   return new NextApp(root, {
-    role: "gm", loadCampaign: () => reader.loadCampaign(),
+    role: "gm", history, loadCampaign: () => reader.loadCampaign(),
     pets:{application:reader,runtime:playerRuntime},
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application: reader, diceRoller: runtime.diceRoller },

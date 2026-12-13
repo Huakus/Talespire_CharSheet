@@ -104,6 +104,13 @@ describe("production interface styles", () => {
       return [...Object.keys(chunk.modules),...chunk.imports.flatMap(path=>collectStatic(path,seen))];
     };
     const modules=collectStatic(workspace.fileName).map(id=>id.replaceAll('\\','/'));
+    expect(modules.some(id=>id.endsWith('/src/ui/browser-app.ts')),'Dedicated editors must not load the full character controller').toBe(false);
+    expect(modules.some(id=>id.endsWith('/src/ui/character-builder.ts')),'Dedicated editors must not load the creation wizard').toBe(false);
+    const allModules=result.output.flatMap(output=>output.type==='chunk'?Object.keys(output.modules).map(id=>id.replaceAll('\\','/')):[]);
+    expect(allModules.some(id=>id.endsWith('/phb-spells-runtime.json')),'Ship the precompiled official catalog').toBe(true);
+    for(const source of ['phb-spells-source.ts','phb-srd-spells.json','spells-es-2014.json','phb-additional-spells.json','xanathar-spells.json']) {
+      expect(allModules.some(id=>id.endsWith('/'+source)),`Build-time source ${source} must not ship`).toBe(false);
+    }
     expect(modules.some(id=>id.endsWith('/src/ui/next/next-character-panel.css?inline')),'Player panels ship Nueva styles').toBe(true);
     expect(modules.some(id=>id.endsWith('/src/styles.css?inline')),'Opening a character panel must not load classic styles').toBe(false);
   }, 30_000);

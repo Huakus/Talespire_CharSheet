@@ -206,7 +206,7 @@ describe("GM workspace", () => {
     expect(shops).not.toContain('data-gm-content-filter-value="favorite"');
     expect(shops).toContain('data-gm-favorites-only="shop"');
     expect(shops).toContain('class="favorite-toggle active"');
-    expect(shops).toContain("CD negociación");
+    expect(shops).not.toContain("CD negociación");
     expect(shops).toContain("Fondos");
     expect(shops).toContain('class="play-card gm-catalog-card gm-shop-card favorite"');
     const allShops = shops;
@@ -239,19 +239,19 @@ describe("GM workspace", () => {
     const templateForm = panel.render("content", workspace, "shop");
     expect(templateForm).toContain('value="COPIA DE Mercado"');
     expect(templateForm).not.toContain('name="categories"');
-    expect(templateForm).toContain("Acciones sobre el inventario");
+    expect(templateForm).not.toContain("Acciones sobre el inventario");
     expect(templateForm).toContain('name="commissionPercent"');
-    expect(templateForm).toContain('name="intimidationReputationLoss"');
+    expect(templateForm).not.toContain('name="intimidationReputationLoss"');
     expect(templateForm).toContain('name="fundsCopper"');
-    expect(templateForm).toContain('name="assaultMaxItems"');
-    expect(templateForm).toContain('name="assaultMaxWeight"');
+    expect(templateForm).not.toContain('name="assaultMaxItems"');
+    expect(templateForm).not.toContain('name="assaultMaxWeight"');
     expect(templateForm).toContain("Inventario del comerciante");
     expect(templateForm).toContain('data-gm-shop-inventory-search');
     expect(templateForm).toContain('data-gm-shop-inventory-catalog');
     expect(templateForm).toContain("Cuerda");
     expect(templateForm).toContain('<strong>2</strong>');
     expect(templateForm).toContain("20.0 lb");
-    expect(templateForm).toContain('class="merchant-derived-stats"');
+    expect(templateForm).not.toContain('class="merchant-derived-stats"');
   });
 
   it("removes a complete note group without altering the other groups", () => {

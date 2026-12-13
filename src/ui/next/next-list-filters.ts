@@ -6,6 +6,21 @@ export interface ListFacet<T> { id: string; label: string; options?: FacetValue[
 /** null means every option, including new options received later; [] means none. */
 export interface ListCriterion { id: string; values: string[] | null; direction: 'asc' | 'desc'; }
 export interface ListFilters { open: boolean; query: string; criteria: ListCriterion[]; editing?: string | null; notice?: string; }
+export interface ListCardCache extends Map<string, string> {
+  nodes?: Map<string, HTMLElement>;
+  reuseNodes?: boolean;
+}
+/** Reuse whole card nodes while filtering; the owner invalidates both caches on game updates. */
+export function listCard(cache: ListCardCache | undefined, key: string, render: () => string): string {
+  if (cache?.reuseNodes && cache.nodes?.has(key)) return `<template data-next-list-card="${escapeNext(key)}"></template>`;
+  let html = cache?.get(key);
+  if (html === undefined) {
+    html = render();
+    if (cache) html = html.replace(/^<article\b/, `<article data-next-list-card="${escapeNext(key)}"`);
+    cache?.set(key, html);
+  }
+  return html;
+}
 export const textFacet = (value: string | null | undefined): FacetValue[] => value?.trim() ? [{key: normalizeFilterText(value.trim()), label: value.trim()}] : [];
 export const booleanFacet = (value: boolean | undefined, yes = 'Sí', no = 'No'): FacetValue[] => value === undefined ? [] : [{key: String(value), label: value ? yes : no, rank: value ? 1 : 0}];
 export const numericFacet = (value: number, label = String(value)): FacetValue[] => [{key: String(value), label, rank: value}];
@@ -28,11 +43,19 @@ export function filterAndSort<T extends {name: string}>(entries: T[], facets: re
     const facet = facets.find(facet => facet.id === criterion.id);
     return facet ? [{...criterion, facet}] : [];
   });
-  const values = new Map(entries.map(entry => [entry, new Map(criteria.map(criterion => [criterion.id, facetValues(criterion.facet, entry).sort(compareValue)]))]));
-  return entries.filter(entry => normalizeFilterText(search(entry)).includes(query) && criteria.every(criterion => criterion.values === null || values.get(entry)!.get(criterion.id)!.some(value => criterion.values!.includes(value.key))))
+  // Evaluate only facets needed by selection or a sort tie, once per entry/render.
+  const values = new Map<T, Map<string, FacetValue[]>>();
+  const read = (entry: T, criterion: typeof criteria[number]): FacetValue[] => {
+    let cached = values.get(entry);
+    if (!cached) { cached = new Map(); values.set(entry, cached); }
+    let result = cached.get(criterion.id);
+    if (!result) { result = facetValues(criterion.facet, entry).sort(compareValue); cached.set(criterion.id, result); }
+    return result;
+  };
+  return entries.filter(entry => (!query || normalizeFilterText(search(entry)).includes(query)) && criteria.every(criterion => criterion.values === null || read(entry, criterion).some(value => criterion.values!.includes(value.key))))
     .sort((a, b) => {
       for (const criterion of criteria) {
-        const av = values.get(a)!.get(criterion.id)!, bv = values.get(b)!.get(criterion.id)!;
+        const av = read(a, criterion), bv = read(b, criterion);
         // Unknown data always follows known data, independently of direction.
         if (av[0]!.key === unknown.key || bv[0]!.key === unknown.key) {
           if (av[0]!.key !== bv[0]!.key) return av[0]!.key === unknown.key ? 1 : -1;
@@ -107,29 +130,64 @@ export function listFilterToggle(scope: string, title: string, filters: ListFilt
   const active = filters.criteria.filter(row => row.values !== null).length;
   return `<div class="nf-tools"><button type="button" data-next-list="${scope}" data-filter-command="toggle" data-filter-id="" data-next-focus="filters:${scope}:toggle:" aria-label="Filtros de ${title}" aria-expanded="${filters.open}" aria-controls="filters-${scope}">${nextIcon('list-filter')}<span>Filtros${active ? ` (${active})` : ''}</span></button></div>`;
 }
-export function listFilterPanel<T>(scope: string, title: string, entries: T[], facets: readonly ListFacet<T>[], filters: ListFilters, includeToggle = true): string {
+export function listFilterPanel<T extends {name: string}>(scope: string, title: string, entries: T[], facets: readonly ListFacet<T>[], filters: ListFilters, includeToggle = true, visibleEditorsOnly = true, search: (entry: T) => string = entry => entry.name): string {
+  if (visibleEditorsOnly && !filters.open) return `${includeToggle ? listFilterToggle(scope, title, filters) : ''}<div id="filters-${scope}" class="nf-panel" hidden></div>`;
   const active = filters.criteria.filter(row => row.values !== null).length;
+  // Share lazy facet reads between option labels and counts. Only open editors
+  // count matches; inactive criteria and sorting never add work to those counts.
+  const cache = new Map<T, Map<string, FacetValue[]>>();
+  const read = (entry: T, facet: ListFacet<T>): FacetValue[] => {
+    let values = cache.get(entry);
+    if (!values) { values = new Map(); cache.set(entry, values); }
+    let result = values.get(facet.id);
+    if (!result) { result = facetValues(facet, entry); values.set(facet.id, result); }
+    return result;
+  };
+  const query = normalizeFilterText(filters.query.trim()), searched = new Map<T, boolean>();
+  const matchesSearch = (entry: T): boolean => {
+    if (!query) return true;
+    let matches = searched.get(entry);
+    if (matches === undefined) { matches = normalizeFilterText(search(entry)).includes(query); searched.set(entry, matches); }
+    return matches;
+  };
+  const selectedCriteria = filters.criteria.flatMap(row => {
+    const facet = row.values === null ? undefined : facets.find(facet => facet.id === row.id);
+    return facet ? [{facet, keys: new Set(row.values!)}] : [];
+  });
   const control = (command: string, id: string, label: string, text: string, disabled = false, attributes = '') => `<button type="button" data-next-list="${scope}" data-filter-command="${command}" data-filter-id="${id}" data-next-focus="filters:${scope}:${command}:${id}" aria-label="${escapeNext(label)}" ${attributes} ${disabled ? 'disabled' : ''}>${text}</button>`;
   const editors: string[] = [];
   const chips = filters.criteria.map((row, index) => {
     const facet = facets.find(facet => facet.id === row.id)!;
-    const values = entries.map(entry => facetValues(facet, entry));
+    const expanded = filters.editing === row.id, editorId = `filter-editor-${scope}-${row.id}`;
+    const needsOptions = !visibleEditorsOnly || expanded || (row.values?.length ?? 0) > 0;
+    const showEditor = !visibleEditorsOnly || filters.open && expanded;
+    const values = needsOptions ? entries.map(entry => read(entry, facet)) : [];
     const counts = new Map<string, number>();
     for (const entry of values) for (const key of new Set(entry.map(value => value.key))) counts.set(key, (counts.get(key) ?? 0) + 1);
+    const availableCounts = new Map<string, number>();
+    let availableTotal = 0;
+    if (showEditor) {
+      const otherCriteria = selectedCriteria.filter(criterion => criterion.facet.id !== row.id);
+      for (const entry of entries) {
+        if (!matchesSearch(entry) || !otherCriteria.every(criterion => read(entry, criterion.facet).some(value => criterion.keys.has(value.key)))) continue;
+        availableTotal++;
+        for (const key of new Set(read(entry, facet).map(value => value.key))) availableCounts.set(key, (availableCounts.get(key) ?? 0) + 1);
+      }
+    }
     const options = [...new Map([...(facet.options ?? []), ...values.flat()].map(value => [value.key, value])).values()].sort((a, b) => a.key === unknown.key ? 1 : b.key === unknown.key ? -1 : compareValue(a, b));
     for (const key of row.values ?? []) if (!options.some(option => option.key === key)) options.push({key, label: 'Valor seleccionado'});
     const labels = (row.values ?? []).map(key => options.find(option => option.key === key)!.label);
     const selected = row.values === null ? '' : labels.length === 0 ? 'Ninguno' : labels.length === 1 ? labels[0]! : `${labels.length} opciones`;
     const direction = row.direction === 'asc' ? 'ascendente' : 'descendente';
-    const expanded = filters.editing === row.id, editorId = `filter-editor-${scope}-${row.id}`;
     const checkedAll = row.values === null || options.length > 0 && options.every(option => row.values!.includes(option.key));
     const partial = !checkedAll && row.values !== null && row.values.length > 0;
     const checkbox = (option: FacetValue | null) => {
       const all = option === null, label = option?.label ?? 'Todos', checked = all ? checkedAll : row.values === null || row.values.includes(option.key);
       const count = all ? entries.length : counts.get(option.key) ?? 0;
-      return `<label class="nf-option ${all ? 'nf-option-all' : ''}"><input type="checkbox" data-next-list="${scope}" data-filter-command="${all ? 'check-all' : 'check'}" data-filter-id="${facet.id}" ${all ? `data-indeterminate="${partial}" aria-checked="${partial ? 'mixed' : checkedAll}"` : ''} value="${escapeNext(option?.key ?? '')}" data-next-focus="filters:${scope}:${all ? 'all' : 'option'}:${facet.id}:${escapeNext(option?.key ?? '')}" aria-label="${escapeNext(`Filtrar ${facet.label}: ${label}`)}" ${checked ? 'checked' : ''}><span>${escapeNext(label)}</span> <small>(${count})</small></label>`;
+      const available = all ? availableTotal : availableCounts.get(option.key) ?? 0;
+      return `<label class="nf-option ${all ? 'nf-option-all' : ''}"><input type="checkbox" data-next-list="${scope}" data-filter-command="${all ? 'check-all' : 'check'}" data-filter-id="${facet.id}" ${all ? `data-indeterminate="${partial}" aria-checked="${partial ? 'mixed' : checkedAll}"` : ''} value="${escapeNext(option?.key ?? '')}" data-next-focus="filters:${scope}:${all ? 'all' : 'option'}:${facet.id}:${escapeNext(option?.key ?? '')}" aria-label="${escapeNext(`Filtrar ${facet.label}: ${label}`)}" ${checked ? 'checked' : ''}><span>${escapeNext(label)}</span> <small class="nf-count-available" title="Coinciden con los demás filtros y la búsqueda; sin aplicar este criterio">${available}</small> <small title="Total sin filtros">(${count})</small></label>`;
     };
-    editors.push(`<div id="${editorId}" class="nf-editor" role="dialog" aria-label="${escapeNext(facet.label)}: filtro y orden" ${expanded ? '' : 'hidden'}><div class="nf-editor-heading"><strong>${escapeNext(facet.label)}</strong>${control('close', row.id, 'Cerrar opciones', '×')}</div><fieldset class="nf-options"><legend>Filtrar · podés marcar varias opciones</legend>${checkbox(null)}${options.map(checkbox).join('')}</fieldset><div class="nf-controls">${control('direction', facet.id, `${facet.label}: ${direction}. Invertir orden`, row.direction === 'asc' ? '↑ Ascendente' : '↓ Descendente')}${control('up', facet.id, `Subir prioridad de ${facet.label}`, '← Antes', index === 0)}${control('down', facet.id, `Bajar prioridad de ${facet.label}`, 'Después →', index === filters.criteria.length - 1)}</div></div>`);
+    if(showEditor)editors.push(`<div id="${editorId}" class="nf-editor" role="dialog" aria-label="${escapeNext(facet.label)}: filtro y orden" ${expanded ? '' : 'hidden'}><div class="nf-editor-heading"><strong>${escapeNext(facet.label)}</strong>${control('close', row.id, 'Cerrar opciones', '×')}</div><fieldset class="nf-options"><legend>Filtrar · podés marcar varias opciones</legend>${checkbox(null)}${options.map(checkbox).join('')}</fieldset><div class="nf-controls">${control('direction', facet.id, `${facet.label}: ${direction}. Invertir orden`, row.direction === 'asc' ? '↑ Ascendente' : '↓ Descendente')}${control('up', facet.id, `Subir prioridad de ${facet.label}`, '← Antes', index === 0)}${control('down', facet.id, `Bajar prioridad de ${facet.label}`, 'Después →', index === filters.criteria.length - 1)}</div></div>`);
     const help = `${index + 1}. ${facet.label}: ${row.values === null ? 'Todos' : labels.join(', ') || 'Ninguno'}; ${direction}. Pulsá para configurar. Arrastrá o usá Alt + flechas para cambiar la prioridad.`;
     return `<li data-filter-row="${facet.id}">${control('edit', facet.id, help, `${nextIcon('grip-vertical')}<span class="nf-chip-name">${index + 1}. ${escapeNext(facet.label)}</span>${selected ? `<span class="nf-chip-value">${escapeNext(selected)}</span>` : ''}<span aria-hidden="true">${row.direction === 'asc' ? '↑' : '↓'}</span>`, false, `class="nf-chip" draggable="true" aria-haspopup="dialog" aria-expanded="${expanded}" aria-controls="${editorId}" aria-describedby="filter-help-${scope}"`)}</li>`;
   }).join('');

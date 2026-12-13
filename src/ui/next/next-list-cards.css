@@ -1,0 +1,25 @@
+:is(.next-interface,.ngm-monsters) .na-list { display:grid; gap:6px; min-width:0; }
+:is(.next-interface,.ngm-monsters) .na-card { min-width:0; padding:9px; border:1px solid var(--ui-border); border-left:3px solid var(--na-kind); border-radius:6px; background:var(--ui-bg-surface); }
+:is(.next-interface,.ngm-monsters) .na-card details { padding:0; border:0; }
+:is(.next-interface,.ngm-monsters) .na-summary { display:grid; grid-template-columns:30px minmax(0,1fr) 16px; align-items:center; gap:8px; list-style:none; cursor:pointer; }
+:is(.next-interface,.ngm-monsters) .na-summary::-webkit-details-marker { display:none; }
+:is(.next-interface,.ngm-monsters) .na-glyph { display:grid; place-items:center; width:30px; height:30px; border-radius:5px; color:var(--na-kind); background:color-mix(in srgb,var(--na-kind) 13%,var(--ui-bg-surface)); }
+:is(.next-interface,.ngm-monsters) .na-glyph svg { width:18px; height:18px; }
+:is(.next-interface,.ngm-monsters) .na-summary > svg { width:16px; height:16px; color:var(--ui-text-secondary); }
+:is(.next-interface,.ngm-monsters) .na-card details[open] .na-summary > svg { transform:rotate(180deg); }
+:is(.next-interface,.ngm-monsters) .na-name { display:grid; gap:2px; min-width:0; }
+:is(.next-interface,.ngm-monsters) .na-name strong { font-size:13px; font-weight:650; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters) .na-name small { color:var(--na-kind); font-size:10px; font-weight:400; }
+:is(.next-interface,.ngm-monsters) .na-facts { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; margin:7px 0 0 38px; font-size:12px; }
+:is(.next-interface,.ngm-monsters) .na-fact { display:inline-flex; align-items:center; gap:5px; min-width:0; color:var(--ui-text-secondary); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters) .na-fact svg { width:14px; height:14px; flex:none; }
+:is(.next-interface,.ngm-monsters) .na-fact.na-attack { color:var(--na-action); font-weight:650; }
+:is(.next-interface,.ngm-monsters) .na-fact.na-damage { color:var(--na-attack); font-weight:650; }
+:is(.next-interface,.ngm-monsters) .na-damage-type { color:var(--ui-text-secondary); font-size:10px; }
+:is(.next-interface,.ngm-monsters) .na-description { display:grid; gap:6px; margin-top:9px; padding-top:8px; border-top:1px solid var(--ui-border); font-size:12px; color:var(--ui-text-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+:is(.next-interface,.ngm-monsters) .na-description p { margin:0; }
+:is(.next-interface,.ngm-monsters) .na-empty { padding:12px; color:var(--ui-text-secondary); text-align:center; font-size:12px; }
+@media (pointer:coarse) {
+  :is(.next-interface,.ngm-monsters) .na-filters button, :is(.next-interface,.ngm-monsters) .na-summary, :is(.next-interface,.ngm-monsters) .na-fact { min-height:44px; }
+}
+

@@ -5,8 +5,7 @@ import { readFileSync } from 'node:fs';
 import reviewedEquipment from '../../docs/v2/equipment-preparation-2026-10-17/used-equipment-reviewed-definitions.json';
 import {EquipmentDefinitionDraftSchema} from '../../src/domain/equipment/equipment-definition';
 import {bindReviewedEquipment} from '../../src/domain/equipment/equipment-live';
-import { loadTaleSpireListPreferences } from '../../src/infrastructure/talespire/talespire-list-preferences';
-import { browserSymbiotePreferences } from '../../src/ui/symbiote-preferences';
+import { browserSymbiotePreferences,SymbiotePreferences } from '../../src/ui/symbiote-preferences';
 import { CharacterInventoryItemV2Schema } from '../../src/domain/character/character-inventory-model';
 import { createPlayer,createGm } from '../../src/ui/next/next-views';
 import { CampaignApplication } from '../../src/application/campaign/campaign-application';
@@ -26,6 +25,7 @@ import { advanceGuidedWizard, createGuidedWizard } from '../../src/domain/charac
 import { advanceGuidedCleric, createGuidedCleric } from '../../src/domain/character/cleric-builder';
 import { clericCreation, clericChoice } from '../fixtures/cleric-builder';
 import { completeWizardChoice, phbWizardCreation } from '../fixtures/phb-wizard-builder';
+import * as spellControls from '../../src/ui/spell-cast-controls';
 
 const id='chr_11111111111111111111111111111111',otherId='chr_33333333333333333333333333333333',itemId='inv_44444444444444444444444444444444',spellId='spl_55555555555555555555555555555555',actionId='act_66666666666666666666666666666666',stamp='2026-11-15T15:00:00.000Z';
 const views:NextApp[]=[];
@@ -47,7 +47,7 @@ async function fixture(configure:(character:CharacterV2)=>void=()=>{},extra:Part
   const view=createPlayer(root,application,runtime);views.push(view);await view.start();
   const current=async()=>(await repository.load())!.campaign.characters[id]!;
   const navigate=(section:string)=>root.querySelector<HTMLButtonElement>(`[data-next-section="${section}"]`)!.click();
-  const open=async(code:string)=>{root.querySelector<HTMLButtonElement>(`[data-next-workspace="${code}"]`)!.click();await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open).toBe(true),{timeout:10000});return panel();};
+  const open=async(code:string)=>{const button=root.querySelector<HTMLButtonElement>(`[data-next-workspace="${code}"]`)!;button.click();if(button.hasAttribute('data-next-page')){await vi.waitFor(()=>expect(root.querySelector('[data-next-section-host]')?.firstElementChild?.shadowRoot?.querySelector('[data-active-sheet-tab]')).toBeTruthy(),{timeout:10000});return root.querySelector('[data-next-section-host]')!.firstElementChild!.shadowRoot!;}await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open).toBe(true),{timeout:10000});return panel();};
   const close=async()=>{document.querySelector<HTMLButtonElement>('[data-next-close-workspace]')!.click();await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!.open).toBe(false));await vi.waitFor(()=>expect(root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));};
   return {view,root,repository,application,runtime,roll,snapshot,current,navigate,open,close};
 }
@@ -55,6 +55,145 @@ function panel():ShadowRoot{
   const host=[...document.querySelector('.next-workspace-body')!.children].find(node=>!(node as HTMLElement).hidden)!;
   return host.shadowRoot!;
 }
+
+it('exposes the same undo/redo history for a dedicated editor and direct compact resource commands',async()=>{
+  const s=await fixture();s.navigate('spells');
+  const editor=await s.open('edit-spells');
+  const attack=editor.querySelector<HTMLInputElement>('[name="attackBonus"]')!;
+  attack.value='3';attack.dispatchEvent(new Event('input',{bubbles:true}));
+  editor.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await vi.waitFor(async()=>expect((await s.current()).spellcasting.attackBonus).toBe(3));
+  await s.close();
+  const history=(kind:string)=>s.root.querySelector<HTMLButtonElement>(`[data-next-history-command="${kind}"]`)!;
+  expect(history('undo').disabled).toBe(false);expect(history('redo').disabled).toBe(true);
+  history('undo').click();await vi.waitFor(async()=>expect((await s.current()).spellcasting.attackBonus).toBe(0));
+  await vi.waitFor(()=>expect(history('redo').disabled).toBe(false));
+  history('redo').click();await vi.waitFor(async()=>expect((await s.current()).spellcasting.attackBonus).toBe(3));
+  await vi.waitFor(()=>expect(history('undo').disabled).toBe(false));
+  s.navigate('sheet');s.root.querySelector<HTMLButtonElement>('[data-next-play="inspiration"]')!.click();
+  await vi.waitFor(async()=>expect((await s.current()).combat.inspiration).toBe(true));
+  await vi.waitFor(()=>expect(history('undo').disabled).toBe(false));history('undo').click();
+  await vi.waitFor(async()=>expect((await s.current()).combat.inspiration).toBe(false));
+  await vi.waitFor(()=>expect(history('redo').disabled).toBe(false));
+  const selector=s.root.querySelector<HTMLSelectElement>('#character-title-select')!;
+  selector.value=otherId;selector.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(history('undo').disabled).toBe(true);expect(history('redo').disabled).toBe(true);
+});
+
+it('keeps navigation, filters and character consultation working during a slow save, preserving the editor and avoiding a second read on close',async()=>{
+  const s=await fixture();s.navigate('spells');const editor=await s.open('edit-spells');
+  const dialog=document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!;
+  expect(dialog.hasAttribute('data-next-inline-workspace')).toBe(true);
+  const load=vi.spyOn(s.application,'loadCampaign'),original=s.repository.save.bind(s.repository);
+  let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
+  const save=vi.spyOn(s.repository,'save').mockImplementationOnce(async(...args)=>{await gate;return original(...args);});
+  const attack=editor.querySelector<HTMLInputElement>('[name="attackBonus"]')!;
+  attack.value='4';attack.dispatchEvent(new Event('input',{bubbles:true}));
+  editor.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await vi.waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  dialog.querySelector<HTMLButtonElement>('[data-next-minimize-workspace]')!.click();
+  expect(dialog.querySelector<HTMLElement>('.next-workspace-body')!.hidden).toBe(true);
+  s.navigate('equipment');
+  const search=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  search.value='ausente';search.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(s.root.querySelectorAll('.ne-card')).toHaveLength(0);
+  s.root.querySelector<HTMLButtonElement>('[data-next-list="equipment"][data-filter-command="toggle"]')!.click();
+  s.root.querySelector<HTMLButtonElement>('.nf-chip[data-filter-id="kind"]')!.click();
+  expect(s.root.querySelector('.nf-count-available')!.textContent).toBe('0');
+  expect(attack.value).toBe('4');expect(attack.isConnected).toBe(true);
+  const selector=s.root.querySelector<HTMLSelectElement>('#character-title-select')!;
+  expect(selector.disabled).toBe(false);selector.value=otherId;selector.dispatchEvent(new Event('change',{bubbles:true}));
+  expect(s.root.querySelector<HTMLSelectElement>('#character-title-select')!.value).toBe(otherId);
+  release();await vi.waitFor(async()=>expect((await s.current()).spellcasting.attackBonus).toBe(4));
+  await s.close();
+  expect(load).not.toHaveBeenCalled();
+  expect(s.root.querySelector<HTMLSelectElement>('#character-title-select')!.value).toBe(otherId);
+  expect(s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!.value).toBe('ausente');
+});
+
+it('keeps the actual search field connected while typing with a minimized editor open',async()=>{
+  const s=await fixture();s.navigate('spells');await s.open('edit-spells');
+  document.querySelector<HTMLButtonElement>('[data-next-minimize-workspace]')!.click();s.navigate('equipment');
+  const search=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!,blur=vi.fn();
+  search.addEventListener('blur',blur);search.focus();
+  for(const value of ['B','Ba','Bas']){
+    search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(s.root.querySelector('[data-next-equipment-query]')).toBe(search);
+    expect(document.activeElement).toBe(search);expect(blur).not.toHaveBeenCalled();
+  }
+  await s.close();
+});
+
+it('does not steal search focus when a deferred close finishes saving the inventory editor',async()=>{
+  const s=await fixture();s.navigate('equipment');const editor=await s.open('inventory');
+  const note=editor.querySelector<HTMLTextAreaElement>('[name="personalNotes"]')!;
+  note.value='Nota pendiente';note.dispatchEvent(new Event('input',{bubbles:true}));
+  const original=s.repository.save.bind(s.repository);let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const save=vi.spyOn(s.repository,'save').mockImplementationOnce(async(...args)=>{await gate;return original(...args);});
+  document.querySelector<HTMLButtonElement>('[data-next-close-workspace]')!.click();
+  await vi.waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  document.querySelector<HTMLButtonElement>('[data-next-minimize-workspace]')!.click();
+  const search=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  search.focus();search.value='Bast';search.dispatchEvent(new Event('input',{bubbles:true}));
+  s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!.setSelectionRange(1,3,'backward');
+  release();await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  const current=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  expect(document.activeElement).toBe(current);expect(current.value).toBe('Bast');
+  expect([current.selectionStart,current.selectionEnd,current.selectionDirection]).toEqual([1,3,'backward']);
+});
+
+it('keeps search focus and selection when campaign content updates during typing',async()=>{
+  let update!:Parameters<NonNullable<BrowserAppRuntime['subscribeCustomContent']>>[0];
+  const s=await fixture(()=>{},{subscribeCustomContent:listener=>{update=listener;return()=>{};}});
+  s.navigate('spells');const search=s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!;
+  search.focus();search.value='Velo';search.dispatchEvent(new Event('input',{bubbles:true}));search.setSelectionRange(1,3,'backward');
+  update({spells:[],equipment:[],monsters:[]});
+  const current=s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!;
+  expect(document.activeElement).toBe(current);expect(current.value).toBe('Velo');
+  expect([current.selectionStart,current.selectionEnd,current.selectionDirection]).toEqual([1,3,'backward']);
+});
+
+it('filters the equipment catalog without replacing its focused native search field',async()=>{
+  const s=await fixture();s.navigate('equipment');const editor=await s.open('inventory');
+  editor.querySelector<HTMLButtonElement>('[data-ie-catalog]')!.click();
+  const search=editor.querySelector<HTMLInputElement>('[data-ie-catalog-query]')!,blur=vi.fn();
+  search.addEventListener('blur',blur);search.focus();
+  for(const value of ['C','Cu','Cue']){
+    search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(editor.querySelector('[data-ie-catalog-query]')).toBe(search);
+    expect(editor.activeElement).toBe(search);expect(blur).not.toHaveBeenCalled();
+  }
+  await s.close();
+});
+
+it('preserves an open card editor when its card disappears from the search results',async()=>{
+  const s=await fixture();s.navigate('equipment');const editor=await s.open('inventory:'+itemId);
+  const note=editor.querySelector<HTMLTextAreaElement>('[name="personalNotes"]')!;
+  note.value='Borrador conservado';note.dispatchEvent(new Event('input',{bubbles:true}));
+  const dialog=document.querySelector<HTMLDialogElement>('.next-workspace-dialog')!,search=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  search.focus();search.value='ausente';search.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(s.root.querySelectorAll('.ne-card')).toHaveLength(0);
+  expect(dialog.isConnected).toBe(true);expect(dialog.open).toBe(true);
+  expect(note.isConnected).toBe(true);expect(note.value).toBe('Borrador conservado');
+  expect(document.activeElement).toBe(search);
+  await s.close();expect((await s.current()).inventory[0]!.personalNotes).toBe('Borrador conservado');
+});
+
+it('lets the user keep typing when a pending equipment operation completes on the same page',async()=>{
+  const s=await fixture();s.navigate('equipment');const original=s.repository.save.bind(s.repository);
+  let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
+  const save=vi.spyOn(s.repository,'save').mockImplementationOnce(async(...args)=>{await gate;return original(...args);});
+  s.root.querySelector<HTMLButtonElement>('[data-next-item-operation="equip"]')!.click();
+  await vi.waitFor(()=>expect(save).toHaveBeenCalledOnce());
+  const search=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  search.focus();search.value='Bast';search.dispatchEvent(new Event('input',{bubbles:true}));
+  s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!.setSelectionRange(2,4);
+  release();await vi.waitFor(()=>expect(s.root.querySelector('.next-interface')!.getAttribute('aria-busy')).toBe('false'));
+  const current=s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!;
+  expect(document.activeElement).toBe(current);expect(current.value).toBe('Bast');
+  expect([current.selectionStart,current.selectionEnd]).toEqual([2,4]);
+});
 
 async function panelTab(native:ShadowRoot,tab:string) {
   const select=native.querySelector<HTMLSelectElement>('[data-character-panel-tab]')!;
@@ -107,6 +246,116 @@ it('adds and removes known references from the new editor without modifying the 
   await vi.waitFor(async()=>expect((await s.current()).spellcasting.spells).toHaveLength(1));
   expect((await s.current()).spellcasting.spells[0]!.definition).toEqual(s.snapshot.campaign.characters[id]!.spellcasting.spells[0]!.definition);
   await s.close();
+});
+
+it('learns a found wizard spell from Nueva through the class command, paying materials and retaining preparation',async()=>{
+  const wizard=await createGuidedWizard(id,'build_11111111111111111111111111111111',phbWizardCreation(),stamp);
+  wizard.name='Lira maga';wizard.currency={copper:0,silver:0,electrum:0,gold:200,platinum:0};
+  const s=await fixture(c=>Object.assign(c,wizard));s.navigate('spells');
+  expect(s.root.querySelector('[data-next-workspace="learn-spells"]')!.textContent).toBe('Aprender conjuros');
+  const native=await s.open('learn-spells'),dispatch=vi.spyOn(s.application,'wizardAction');
+  expect(native.querySelector<HTMLElement>('[data-se-catalog]')!.hidden).toBe(false);
+  const search=native.querySelector<HTMLInputElement>('[data-se-query]')!;
+  search.value=PHB_SPELLS['alarm']!.name;search.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(native.querySelector('[data-se-add]')).toBeNull();
+  const copy=native.querySelector<HTMLButtonElement>('[data-se-copy="alarm"]')!;
+  expect(copy.parentElement!.textContent).toContain('50 po · 2 horas');
+  const prepared=wizard.spellcasting.spells.filter(spell=>spell.prepared).map(spell=>spell.id);
+  copy.click();copy.click();
+  await vi.waitFor(async()=>expect((await s.current()).spellcasting.wizard!.book).toContain('alarm'));
+  const current=await s.current();expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(dispatch.mock.calls[0]![0].action).toEqual({kind:'copy',key:'alarm',source:'external',scrollCheckSucceeded:false});
+  expect(current.currency.gold).toBe(150);
+  expect(current.spellcasting.wizard!.copied.at(-1)).toMatchObject({key:'alarm',gold:50,hours:2,source:'external'});
+  expect(current.spellcasting.spells.filter(spell=>spell.prepared).map(spell=>spell.id)).toEqual(prepared);
+  const learned=current.spellcasting.spells.find(spell=>spell.casting?.key==='alarm')!;
+  expect(learned).toMatchObject({prepared:false,casting:{kind:'wizard'}});
+  expect(native.querySelector('[data-se-copy="alarm"]')).toBeNull();
+  await s.close();expect(s.root.querySelector(`[data-next-spell-card="${learned.id}"]`)!.textContent).toContain('Libro ajeno');
+  const prepare=await s.open('prepare');
+  prepare.querySelectorAll<HTMLInputElement>('[data-wizard-prepared-key]').forEach(input=>input.checked=false);
+  const check=prepare.querySelector<HTMLInputElement>('[data-wizard-prepared-key="alarm"]')!;check.checked=true;
+  prepare.querySelector<HTMLButtonElement>('[data-wizard-action="prepare"]')!.click();
+  await vi.waitFor(async()=>expect((await s.current()).spellcasting.spells.find(spell=>spell.casting?.key==='alarm')!.prepared).toBe(true));
+  await s.close();
+});
+
+it('keeps wizard copy failures retryable, requires the scroll check and prevents copying without a book',async()=>{
+  const wizard=await createGuidedWizard(id,'build_11111111111111111111111111111111',phbWizardCreation(),stamp);
+  wizard.name='Lira maga';wizard.currency={copper:0,silver:0,electrum:0,gold:100,platinum:0};
+  const s=await fixture(c=>Object.assign(c,wizard));s.navigate('spells');const native=await s.open('learn-spells');
+  const search=native.querySelector<HTMLInputElement>('[data-se-query]')!;search.value=PHB_SPELLS['alarm']!.name;search.dispatchEvent(new Event('input',{bubbles:true}));
+  const source=native.querySelector<HTMLSelectElement>('[data-se-copy-source]')!;source.value='scroll';source.dispatchEvent(new Event('change',{bubbles:true}));
+  const copy=()=>native.querySelector<HTMLButtonElement>('[data-se-copy="alarm"]')!;
+  copy().click();
+  await vi.waitFor(()=>expect(native.querySelector('[role="alert"]')!.textContent).toContain('Arcano'));
+  expect((await s.repository.load())!.checksum).toBe(s.snapshot.checksum);
+  native.querySelector<HTMLInputElement>('[data-se-scroll-check]')!.checked=true;
+  const save=vi.spyOn(s.repository,'save').mockRejectedValueOnce(new Error('Fallo de guardado de copia'));
+  copy().click();await vi.waitFor(()=>expect(native.querySelector('[role="alert"]')!.textContent).toContain('Fallo de guardado'));
+  expect((await s.repository.load())!.checksum).toBe(s.snapshot.checksum);
+  expect(source.value).toBe('scroll');expect(native.querySelector<HTMLInputElement>('[data-se-scroll-check]')!.checked).toBe(true);
+  save.mockRestore();copy().click();
+  await vi.waitFor(async()=>expect((await s.current()).spellcasting.wizard!.copied.at(-1)?.source).toBe('scroll'));
+  expect((await s.current()).currency.gold).toBe(50);await s.close();
+  const snapshot=(await s.repository.load())!;
+  await s.application.wizardAction({characterId:id,expectedCharacterRevision:(await s.current()).revision,expectedCampaignChecksum:snapshot.checksum,operationId:'wizard_99999999999999999999999999999999',action:{kind:'book-access',available:false}});
+  const unavailable=await s.open('learn-spells');
+  expect(unavailable.querySelector<HTMLButtonElement>('[data-se-copy]')!.disabled).toBe(true);
+  expect(unavailable.querySelector('[data-se-book-status]')!.textContent).toContain('recuperar el libro');await s.close();
+});
+
+it('opens manual learning directly for characters without a wizard book',async()=>{
+  const s=await fixture();s.navigate('spells');const native=await s.open('learn-spells');
+  expect(native.querySelector<HTMLElement>('[data-se-catalog]')!.hidden).toBe(false);
+  expect(native.querySelector('[data-se-add]')).toBeTruthy();expect(native.querySelector('[data-se-copy]')).toBeNull();
+  await s.close();expect((await s.repository.load())!.checksum).toBe(s.snapshot.checksum);
+});
+
+it('reuses spell controls while filtering and rebuilds them when game data changes',async()=>{
+  const listeners:Parameters<NonNullable<BrowserAppRuntime['subscribeCampaignChanges']>>[0][]=[];
+  const s=await fixture(()=>{},{subscribeCampaignChanges:listener=>{listeners.push(listener);return()=>{};}});
+  const controls=vi.spyOn(spellControls,'spellCastControls');s.navigate('spells');
+  expect(controls).toHaveBeenCalled();controls.mockClear();
+  const originalCard=s.root.querySelector<HTMLElement>('[data-next-spell-card]')!;
+  originalCard.querySelector('details')!.open=true;
+  s.root.querySelector<HTMLButtonElement>('[data-next-list="spells"][data-filter-command="toggle"]')!.click();
+  expect(s.root.querySelectorAll('.nf-editor')).toHaveLength(0);
+  s.root.querySelector<HTMLButtonElement>('[data-next-list="spells"][data-filter-command="edit"][data-filter-id="level"]')!.click();
+  expect(s.root.querySelectorAll('.nf-editor')).toHaveLength(1);
+  const query=s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!;
+  query.value='ausente';query.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(s.root.querySelector('[data-next-spell-card]')).toBeNull();
+  const replacement=s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!;
+  replacement.value='velo';replacement.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(s.root.querySelector('[data-next-spell-card]')).toBe(originalCard);
+  expect(originalCard.querySelector('details')!.open).toBe(true);
+  expect(controls).not.toHaveBeenCalled();expect((await s.repository.load())!.checksum).toBe(s.snapshot.checksum);
+  const snapshot=await s.application.setSpellSlots({characterId:id,level:1,maximum:2,used:2,expectedCharacterRevision:0,expectedCampaignChecksum:s.snapshot.checksum});
+  listeners.forEach(listener=>listener(snapshot));
+  await vi.waitFor(()=>expect(controls).toHaveBeenCalled());
+  expect(s.root.querySelector('[data-next-spell-card]')).not.toBe(originalCard);
+  expect(s.root.querySelector('[data-next-spell-resolution="launch"]')).toBeNull();
+});
+
+it.each(['spells','equipment','actions'])('updates only the %s list and never writes preferences or reloads the campaign inside a filter click',async scope=>{
+  const values=new Map<string,string>(),write=vi.fn((key:string,value:string)=>{values.set(key,value);});
+  const preferences=new SymbiotePreferences({getItem:key=>values.get(key)??null,setItem:write,removeItem:key=>{values.delete(key);}});
+  const s=await fixture(()=>{},{listPreferences:preferences});s.navigate(scope);
+  const header=s.root.querySelector('header'),navigation=s.root.querySelector('nav'),load=vi.spyOn(s.application,'loadCampaign');
+  write.mockClear();
+  s.root.querySelector<HTMLButtonElement>(`[data-next-list="${scope}"][data-filter-command="toggle"]`)!.click();
+  s.root.querySelector<HTMLButtonElement>(`[data-next-list="${scope}"][data-filter-command="edit"]`)!.click();
+  s.root.querySelector<HTMLInputElement>(`[data-next-list="${scope}"][data-filter-command="check-all"]`)!.click();
+  expect(s.root.querySelector('header')).toBe(header);expect(s.root.querySelector('nav')).toBe(navigation);
+  expect(write).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();
+  expect(s.root.querySelector('.na-list .na-card')).toBeNull();
+  expect(window.__talespireFilterTimings?.at(-1)).toMatchObject({scope,frameDelayMs:null});
+  expect(await s.view.savePendingChanges()).toBe(true);
+  expect(write).toHaveBeenCalled();
+  const key=`next:lists:player:${s.snapshot.campaign.id}:${scope}`;
+  expect(JSON.parse(preferences.get(key)!).criteria[0].values).toEqual([]);
+  write.mockClear();await s.view.savePendingChanges();expect(write).not.toHaveBeenCalled();
 });
 
 it('keeps linked class spells and unrecognized item identities out of manual membership controls',async()=>{
@@ -592,10 +841,10 @@ it('exposes real GM controls and real character sections from Nueva',async()=>{
   s.root.querySelector<HTMLButtonElement>('[data-next-character-section="equipment"]')!.click();
   expect(s.root.querySelector('.ne-equipment')!.textContent).toContain('Bastón real');
   s.root.querySelector<HTMLButtonElement>('[data-next-section="combat"]')!.click();
-  s.root.querySelector<HTMLButtonElement>('[data-next-workspace="gm"]')!.click();
-  await vi.waitFor(()=>expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open).toBe(true),{timeout:10000});
-  expect(panel().textContent).toContain('Combate');
-  expect(panel().querySelector('form,button')).toBeTruthy();
+  const combat=()=>s.root.querySelector('[data-next-combat]')?.firstElementChild?.shadowRoot;
+  await vi.waitFor(()=>expect(combat()?.querySelector('.ngc-combat')).toBeTruthy(),{timeout:10000});
+  expect(document.querySelector<HTMLDialogElement>('.next-workspace-dialog')?.open??false).toBe(false);
+  expect(combat()!.textContent).toContain('Combate');expect(combat()!.querySelector('button')).toBeTruthy();
 });
 
 it('prepares a short rest, rolls with Constitution and commits before closing Nueva resources',async()=>{
@@ -747,10 +996,12 @@ it.each(['actions','spells'] as const)('keeps a fast native %s result newer than
   const dice=new TaleSpireDiceRoller({putDiceInTray:async()=>'race-roll'});let submitted=false,delivered=false;
   const s=await fixture(c=>{Object.assign(c.spellcasting.spells[0]!.definition!,{attackType:'attack',damageExpression:'1d6'});},
     {diceRoller:{roll:async request=>{const result=await dice.roll(request);submitted=true;return result;}},subscribeDiceResults:listener=>dice.subscribe(listener)});
-  const load=s.application.loadCampaign.bind(s.application);
-  vi.spyOn(s.application,'loadCampaign').mockImplementation(async()=>{
+  const workspace=(Reflect.get(s.view,'options') as import('../../src/ui/next/next-app').NextAppOptions).workspace!;
+  const perform=workspace.perform.bind(workspace);
+  vi.spyOn(workspace,'perform').mockImplementation(async(...args)=>{
+    const captured=await perform(...args);
     if(submitted&&!delivered){delivered=true;await dice.handleRollEvent({kind:'rollResults',payload:{rollId:'race-roll',resultsGroups:[{result:{value:15}}]}});}
-    return load();
+    return captured;
   });
   s.navigate(section);if(section==='actions')await actionClick(s,'attack');else await spellClick(s,'attack');
   const prefix=section==='actions'?'action':'spell';
@@ -820,7 +1071,7 @@ it('shows the class preparation list directly, with its shared preparation limit
 });
 
 it('creates a note group and note, then an extra and changes its HP within Nueva',async()=>{
-  const s=await fixture();s.navigate('more');const native=await s.open('edit-notes');
+  const s=await fixture();s.navigate('more');let native=await s.open('edit-notes');
   native.querySelector<HTMLInputElement>('[data-note-group] [data-group-field="title"]')!.value='Diario de mesa';
   native.querySelector<HTMLButtonElement>('[data-save-note-group]')!.click();
   await vi.waitFor(async()=>expect((await s.current()).notes).toHaveLength(1));
@@ -829,7 +1080,7 @@ it('creates a note group and note, then an extra and changes its HP within Nueva
   note.querySelector<HTMLTextAreaElement>('[data-note-field="content"]')!.value='La llave está en la torre.';
   note.querySelector<HTMLButtonElement>('[data-save-note]')!.click();
   await vi.waitFor(async()=>expect((await s.current()).notes[0]!.notes[0]!.content).toBe('La llave está en la torre.'));
-  await panelTab(native,'extras');
+  s.navigate('more');native=await s.open('extras');await panelMode(native,'edit');
   native.querySelector<HTMLInputElement>('[data-extra-field="name"]')!.value='Compañero';
   native.querySelector<HTMLInputElement>('[data-extra-field="current"]')!.value='10';
   native.querySelector<HTMLInputElement>('[data-extra-field="maximum"]')!.value='10';
@@ -839,7 +1090,7 @@ it('creates a note group and note, then an extra and changes its HP within Nueva
   native.querySelector<HTMLInputElement>('[data-extra-amount]')!.value='3';
   native.querySelector<HTMLButtonElement>('[data-extra-hp="damage"]')!.click();
   await vi.waitFor(async()=>expect((await s.current()).extras[0]!.hitPoints.current).toBe(7));
-  await s.close();expect(s.root.textContent).toContain('Pista guardada');
+  s.navigate('more');native=await s.open('edit-notes');expect(native.querySelector<HTMLInputElement>('[data-note-field="title"]')!.value).toBe('Pista guardada');
 });
 
 it('transfers currency in the native money panel and persists both balances',async()=>{
@@ -1053,9 +1304,7 @@ it('executes a class resource with no choices from the sheet and awaits the full
 });
 
 it('keeps each list preference through character changes and a fresh Nueva instance without campaign writes',async()=>{
-  let blob:string|null=null;
-  const global={getBlob:async()=>blob,setBlob:async(value:string)=>{blob=value;}};
-  const preferences=await loadTaleSpireListPreferences(global,browserSymbiotePreferences());
+  const preferences=browserSymbiotePreferences();
   const s=await fixture(()=>{},{listPreferences:preferences});s.navigate('actions');
   const query=s.root.querySelector<HTMLInputElement>('[data-next-action-query]')!;
   query.value='Bastón';query.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1073,8 +1322,8 @@ it('keeps each list preference through character changes and a fresh Nueva insta
   characters.value=otherId;characters.dispatchEvent(new Event('change',{bubbles:true}));
   s.navigate('actions');expect(s.root.querySelector<HTMLInputElement>('[data-next-action-query]')!.value).toBe('Bastón');
   expect(s.root.querySelector('.nf-panel')!.hasAttribute('hidden')).toBe(false);
-  await s.view.savePendingChanges();s.view.stop();await preferences.flush();localStorage.clear();
-  const restored=await loadTaleSpireListPreferences(global,browserSymbiotePreferences());
+  await s.view.savePendingChanges();s.view.stop();await preferences.flush();
+  const restored=browserSymbiotePreferences();
   const restarted=createPlayer(s.root,s.application,{...s.runtime,listPreferences:restored});views.push(restarted);await restarted.start();
   s.navigate('equipment');expect(s.root.querySelector<HTMLInputElement>('[data-next-equipment-query]')!.value).toBe('Mochila');
   s.navigate('spells');expect(s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!.value).toBe('Velo');
@@ -1121,4 +1370,69 @@ it('keeps an unidentified item censored in the new editor and reveals no source 
  const s=await fixture(c=>{const item=c.inventory[0]!;item.name='Armadura secreta';item.identification={identified:false,name:'Alias viejo',appearance:'Grabados antiguos'};item.charges={current:2,maximum:5,reset:'dawn'};item.description='Poder oculto';});s.navigate('equipment');const native=await s.open('inventory:'+itemId);
  expect(native.querySelector('[data-next-equipment-editor]')!.textContent).toContain('A******* *******');expect(native.innerHTML).not.toMatch(/Armadura secreta|Alias viejo|Poder oculto|2\/5/);expect(native.querySelector('[name="name"],[name="damage"],[name="chargesCurrent"],[name="personalNotes"]')).toBeNull();
  expect(document.querySelector('dialog')!.querySelector('h2')!.textContent).not.toContain('Armadura secreta');await s.close();expect((await s.current()).inventory[0]!.name).toBe('Armadura secreta');
+});
+
+
+it('expands More below the section buttons without replacing the active search and collapses after selecting a section',async()=>{
+  const s=await fixture();s.navigate('spells');
+  const query=s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!;
+  query.value='consulta';query.dispatchEvent(new Event('input',{bubbles:true}));query.focus();
+  const content=s.root.querySelector('.next-content');
+  s.navigate('more');
+  expect(s.root.querySelector('[data-next-more]')!.getAttribute('aria-expanded')).toBe('true');
+  expect(s.root.querySelector<HTMLElement>('[data-next-secondary]')!.hidden).toBe(false);
+  expect(s.root.querySelector('.next-content')).toBe(content);expect(s.root.querySelector('[data-next-spell-query]')).toBe(query);
+  expect(document.activeElement).toBe(query);
+  s.root.querySelector<HTMLButtonElement>('[data-next-page="traits"]')!.click();
+  expect(s.root.querySelector<HTMLElement>('[data-next-secondary]')!.hidden).toBe(true);
+  expect(s.root.querySelector('.next-content .nt-traits')).toBeTruthy();expect(s.root.querySelector('[data-next-page-back]')).toBeNull();
+  s.navigate('more');s.root.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  expect(s.root.querySelector('[data-next-more]')!.getAttribute('aria-expanded')).toBe('false');
+  s.navigate('spells');expect(s.root.querySelector<HTMLInputElement>('[data-next-spell-query]')!.value).toBe('consulta');
+});
+
+it('uses the main content region for every shared secondary page and keeps its unsaved fields while navigating',async()=>{
+  const s=await fixture();
+  for(const [code,tab] of [['extras','extras'],['interactions','interactions'],['lore','lore'],['edit','summary'],['edit-notes','notes']]){
+    s.navigate('more');s.root.querySelector<HTMLButtonElement>(`[data-next-page="${code}"]`)!.click();
+    await vi.waitFor(()=>expect(s.root.querySelector('[data-next-section-host]')?.firstElementChild?.shadowRoot?.querySelector('[data-active-sheet-tab]')).toBeTruthy(),{timeout:10000});
+    const native=s.root.querySelector('[data-next-section-host]')!.firstElementChild!.shadowRoot!;
+    expect(native.host.closest('.next-content')).toBeTruthy();
+    expect(native.querySelector('[data-active-sheet-tab]')!.getAttribute('data-active-sheet-tab')).toBe(tab);
+    expect(native.querySelector('[data-character-panel-tab],.np-management')).toBeNull();
+    expect(document.querySelector('.next-workspace-dialog[open]')).toBeNull();
+    expect(s.root.querySelector<HTMLElement>('[data-next-secondary]')!.hidden).toBe(true);
+  }
+  const native=s.root.querySelector('[data-next-section-host]')!.firstElementChild!.shadowRoot!;
+  const title=native.querySelector<HTMLInputElement>('[data-note-group] [data-group-field="title"]')!;
+  title.value='Borrador sin guardar';title.dispatchEvent(new Event('input',{bubbles:true}));
+  s.navigate('equipment');s.navigate('more');const restored=await s.open('edit-notes');
+  expect(restored).toBe(native);expect(restored.querySelector('[data-group-field="title"]')).toBe(title);expect(title.value).toBe('Borrador sin guardar');
+  expect((await s.current()).notes).toHaveLength(0);
+});
+
+
+it('preserves a secondary-page draft during a campaign notification and refreshes clean cached pages',async()=>{
+  const listeners:Parameters<NonNullable<BrowserAppRuntime['subscribeCampaignChanges']>>[0][]=[];
+  const s=await fixture(()=>{},{subscribeCampaignChanges:listener=>{listeners.push(listener);return()=>{listeners.splice(listeners.indexOf(listener),1);};}});
+  s.navigate('more');const native=await s.open('edit-notes');
+  const title=native.querySelector<HTMLInputElement>('[data-note-group] [data-group-field="title"]')!;
+  title.value='No perder este borrador';title.dispatchEvent(new Event('input',{bubbles:true}));
+  let saved=(await s.repository.load())!;
+  const changed=await s.application.applyCharacterResource({characterId:id,expectedCharacterRevision:saved.campaign.characters[id]!.revision,expectedCampaignChecksum:saved.checksum,action:{kind:'damage',amount:2}});
+  listeners.slice().forEach(listener=>listener(changed.snapshot));
+  await vi.waitFor(()=>expect(native.host.isConnected).toBe(true));
+  expect(native.querySelector('[data-group-field="title"]')).toBe(title);expect(title.value).toBe('No perder este borrador');
+  title.value='';title.dispatchEvent(new Event('input',{bubbles:true}));
+  s.navigate('more');s.root.querySelector<HTMLButtonElement>('[data-next-page="edit"]')!.click();
+  await vi.waitFor(()=>expect(s.root.querySelector('[data-next-section-host]')?.firstElementChild?.shadowRoot?.querySelector('#character-form')).toBeTruthy());
+  const editor=s.root.querySelector('[data-next-section-host]')!.firstElementChild!.shadowRoot!;
+  saved=(await s.repository.load())!;
+  const renamed=await s.application.editCharacter({characterId:id,expectedCharacterRevision:saved.campaign.characters[id]!.revision,expectedCampaignChecksum:saved.checksum,patch:{name:'Lira actualizada'}});
+  listeners.slice().forEach(listener=>listener(renamed));
+  await vi.waitFor(()=>expect(editor.querySelector<HTMLInputElement>('[name="name"]')!.value).toBe('Lira actualizada'));
+  const name=editor.querySelector<HTMLInputElement>('[name="name"]')!;name.value='Lira desde la sección';name.dispatchEvent(new Event('input',{bubbles:true}));
+  editor.querySelector('#character-form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await vi.waitFor(()=>expect(s.root.querySelector<HTMLSelectElement>('#character-title-select')!.selectedOptions[0]!.textContent).toContain('Lira desde la sección'));
+
 });

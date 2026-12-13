@@ -5,10 +5,10 @@ import {defaultListFilters, listFilterPanel, updateListFilters, textFacet} from 
 
 const controllers:ListFilterDrag[]=[];
 afterEach(()=>{for(const controller of controllers.splice(0))controller.stop();document.body.replaceChildren();vi.restoreAllMocks();});
-function fixture(){
+function fixture(inShadow=false){
   const facets=['time','damage','school'].map(id=>({id,label:id,values:()=>textFacet('Prueba')})),filters=defaultListFilters(facets);
   filters.open=true;
-  const root=document.createElement('div');document.body.append(root);
+  const root=document.createElement('div');if(inShadow){const host=document.createElement('div');document.body.append(host);host.attachShadow({mode:'open'}).append(root);}else document.body.append(root);
   const render=()=>{root.innerHTML=listFilterPanel('spells','conjuros',[],facets,filters)+listFilterPanel('actions','acciones',[],facets,{...filters,editing:null});};
   const chip=(id:string,scope='spells')=>root.querySelector<HTMLButtonElement>(`.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)!;
   const changed=vi.fn((scope:string,id:string)=>{render();chip(id,scope).focus();});
@@ -76,4 +76,8 @@ it('reorders by keyboard, respects the ends and removes gesture listeners on sto
   key('damage','ArrowLeft');expect(s.changed).toHaveBeenCalledOnce();
   key('time','ArrowDown');expect(s.order()).toEqual(['damage','school','time']);
   s.controller.stop();key('damage','ArrowRight');expect(s.order()).toEqual(['damage','school','time']);
+});
+it('keeps shadow-hosted editors open on internal clicks and hit-tests touch drags inside the shadow',()=>{
+ const s=fixture(true),shadow=s.root.getRootNode() as ShadowRoot;s.chip('damage').dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));expect(s.filters.editing).toBe('damage');s.root.querySelector('.nf-editor:not([hidden]) strong')!.dispatchEvent(new MouseEvent('click',{bubbles:true,composed:true}));expect(s.filters.editing).toBe('damage');
+ const point=vi.fn(()=>s.chip('time'));Object.defineProperty(shadow,'elementFromPoint',{value:point,configurable:true});vi.spyOn(document,'elementFromPoint').mockReturnValue(shadow.host);vi.spyOn(s.chip('time'),'getBoundingClientRect').mockReturnValue(new DOMRect(0,0,100,26));pointer(s.chip('school'),'pointerdown',50,70);pointer(s.chip('school'),'pointermove',5,5);pointer(s.chip('school'),'pointerup',5,5);expect(point).toHaveBeenCalled();expect(s.order()).toEqual(['school','time','damage']);
 });

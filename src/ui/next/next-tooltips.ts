@@ -9,7 +9,7 @@ export class NextTooltips {
   private readonly over = (event: Event) => {
     if (this.tooltip.contains(event.target as Node)) { clearTimeout(this.timer); return; }
     const target = (event.target as Element).closest<HTMLElement>("[data-next-tip]");
-    if (target && this.root.contains(target)) this.show(target);
+    if (target && this.root.contains(target) && target.getRootNode() === this.root.getRootNode()) this.show(target);
   };
   private readonly out = (event: Event) => {
     const related = (event as MouseEvent).relatedTarget as Node | null;
@@ -18,7 +18,7 @@ export class NextTooltips {
   };
   private readonly focus = (event: Event) => {
     const target = (event.target as Element).closest<HTMLElement>("[data-next-tip]");
-    if (target) this.show(target); else this.hide();
+    if (target && this.root.contains(target) && target.getRootNode() === this.root.getRootNode()) this.show(target); else this.hide();
   };
   private readonly blur = () => this.hide();
   private readonly keydown = (event: Event) => { if ((event as KeyboardEvent).key === "Escape") this.hide(); };

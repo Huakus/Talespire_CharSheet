@@ -1,0 +1,37 @@
+{
+  "version": "1.0.47",
+  "date": "2026-11-28",
+  "typecheck": "passed",
+  "testCommand": "npm exec -- vitest run test/v2/next-pets.test.ts test/v2/pet-application.test.ts test/v2/next-traits-progression.test.ts test/v2/next-live.test.ts test/v2/sheet-initiative.test.ts test/v2/ui-prototype.test.ts test/v2/interface-build.test.ts test/v2/next-interface.test.ts test/v2/next-play.test.ts test/v2/interface-startup.test.ts test/v2/interface-shell.test.ts test/v2/interface-views.test.ts --maxWorkers=2 --testTimeout=20000",
+  "regressionChecks": {
+    "testFiles": 12,
+    "tests": 212,
+    "passed": 212,
+    "failed": 0
+  },
+  "productionBuild": "passed",
+  "buildCommand": "npm run package:modio",
+  "package": "release/Talespire_CharSheet-1.0.47-modio.zip",
+  "packageSha256": "D17FC5F3EBEBB92F4466755734F1530E531C39EBF9B49E11E1D7352A8246186C",
+  "packageBytes": 1122674,
+  "runtimeAssets": 16,
+  "verifiedArchiveEntries": 25,
+  "resolvedLocalReferences": 34,
+  "allAssetsMatchProduction": true,
+  "allZipBytesMatchPackage": true,
+  "noStalePackagedAssets": true,
+  "bothInterfacesIncluded": true,
+  "svgLicenseIncluded": true,
+  "changelogIncluded": true,
+  "releaseNotesMatchSource": true,
+  "publicInteropPreserved": true,
+  "localInteropPreserved": true,
+  "sourceHash": "9ff6d6f5f62bff97771a8b05effaf19db6a74aaf8d160e43b9ccf0b6930dadb4",
+  "buildSourceHashVerified": true,
+  "changelog": "CHANGELOG_1.0.46_TO_1.0.47.md",
+  "visualValidation": "not-completed",
+  "twoRealClientsValidation": "not-completed",
+  "buildWarnings": [
+    "Existing chunks larger than 500 kB"
+  ]
+}

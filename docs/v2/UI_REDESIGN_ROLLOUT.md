@@ -1,9 +1,126 @@
 # Convivencia y transición entre interfaces
 
+Entrega 1.0.48 · 2026-12-13: build y paquete mod.io consolidados con los
+cambios de rendimiento, filtros, aprendizaje, historial, secciones y GM.
+Changelog de release y descripción del commit en inglés actualizados.
+Validación, artefacto y siguiente comprobación real en continuidad.
+
+Menú de secciones del personaje · 2026-12-13: Más despliega botones
+hacia abajo dentro de la misma navegación; elegir uno colapsa la lista y abre
+su contenido en el espacio principal. Rasgos, Progresión y Mascotas usan sus
+vistas propias; Notas del personaje, Extras, Comerciantes, Editar ficha y
+Campaña montan los comandos compartidos sin el contenedor de operación.
+Las secciones se cargan a demanda y conservan borradores y carritos al navegar.
+Aplica al menú del jugador y al submenú del personaje del GM. El prototipo
+canónico refleja el despliegue. Ver validación y siguiente tarea en continuidad.
+
 Fecha: 2026-11-03.
 Estado: primera implementación autorizada y realizada el 2026-11-03. Selector
 local y Nueva con paneles operativos disponibles; validación real en TaleSpire pendiente.
 Leer [continuidad y siguiente tarea](UI_REDESIGN_PROGRESS.md) al retomar.
+
+Comerciantes · 2026-12-12: se retiraron en ambas interfaces las cinco acciones
+sociales/delictivas automáticas y sus subsistemas. Comprar, vender, intercambio
+combinado y botín mantienen los comandos compartidos; «Recoger objetos» queda
+directamente accesible cuando corresponde. La configuración GM y el prototipo
+se simplificaron. Campos históricos se aceptan únicamente para compatibilidad,
+sin migración ni escritura de campañas durante el desarrollo. Revalidación de
+persistencia, permisos, identificación y transacciones descrita en continuidad.
+
+Escritura en buscadores · 2026-12-12: el usuario confirma la mejora de velocidad.
+Se corrigen pérdidas de foco al terminar guardados y actualizar catálogos, y se
+conservan los campos al filtrar con editores abiertos. Los editores de tarjetas
+filtradas conservan el borrador. Pasaron 148 pruebas y dos regresiones posteriores,
+TypeScript y build. Validar escritura en el juego después de recargar; no hay
+cambios en almacenamiento ni operaciones de campaña.
+
+Interacción y guardado · 2026-12-12: Nueva incorpora recuentos cruzados
+`disponibles (total)` y Deshacer/Rehacer por personaje para cambios guardados de
+esta sesión. Los editores se integran en la ficha y pueden minimizarse durante
+una operación; navegación, consulta de otros personajes y filtros permanecen
+disponibles sin perder borradores. Las escrituras conflictivas siguen protegidas.
+Las respuestas confirmadas se adoptan sin otra lectura de campaña y se rechazan
+versiones antiguas. No hay migración de datos ni cambios al backend. Pasaron 219
+pruebas y TypeScript; comprobar latencia y presentación después de recargar.
+
+Guardado de filtros · 2026-12-12: se retiró el espejo al blob global nativo de
+TaleSpire tras el bloqueo observado después del clic. Las listas conservan sus
+claves y respaldo local de WebView, sin lectura nativa al arrancar ni escritura
+nativa al guardar preferencias. No se modifica la campaña ni el antiguo blob.
+Pasaron 146 pruebas, TypeScript y build; falta confirmar el resultado en el juego.
+
+Filtros del personaje · 2026-12-12: Conjuros, Equipo y Acciones actualizan sólo
+su región y guardan preferencias después del clic, con flush al cerrar/cambiar
+interfaz. Los editores específicos cargan el controlador general bajo demanda;
+se retiran fuentes/iconos nativos no consumidos. Se conservan comandos, datos,
+borradores, dados y preferencias por rol. Pasaron 251 pruebas, TypeScript y
+build; el reporte real de seis segundos aún requiere medición en TaleSpire.
+El diagnóstico local por fases y el siguiente paso están en continuidad.
+
+Rendimiento · 2026-12-12: búsqueda y filtros de Nueva conservan nodos de tarjetas,
+con invalidación ante operaciones y actualizaciones. El decodificador local
+reutiliza sólo textos idénticos ya validados y entrega copias independientes.
+El catálogo oficial de conjuros se genera antes de build/dev; se comprueba paridad
+de reglas y alias. El equipo del creador se vincula por entrada solicitada.
+Se mantienen comandos, borradores, dados y elecciones de interfaz por rol.
+La comparación sintética y los pasos de medición en TaleSpire están en
+[continuidad](UI_REDESIGN_PROGRESS.md); la latencia real sigue pendiente.
+
+Aprendizaje y filtros · 2026-12-12: Nueva ofrece Conjuros → Aprender conjuros.
+El mago utiliza copia al libro mediante el comando de clase compartido; conserva
+costes, restricciones y preparación. El catálogo de aprendizaje abre directamente.
+Los filtros calculan sólo lo necesario y reutilizan tarjetas de Acciones/Conjuros/
+Equipo durante cambios locales de criterios; cualquier actualización de juego
+invalida esa reutilización. Se mantienen preferencias, comandos y predeterminadas
+por rol. El prototipo único incluye copia sintética. Validaciones y revisión de
+latencia/uso real pendientes en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Monstruos / componentes del jugador · 2026-11-29: la sección independiente de
+Nueva usa ahora criterios con selección múltiple, direcciones y prioridades
+reordenables, con las tarjetas y los estilos compartidos de Conjuros/Objetos.
+Guarda configuración por campaña mediante `listPreferences` y migra la anterior.
+La ficha se abre desde el nombre y construye sólo su pestaña visible; los menús
+de filtro cerrados no generan sus opciones. Conserva los comandos, borradores,
+dados y predeterminadas por rol existentes. Prototipo único actualizado; pasaron
+203 pruebas en 11 archivos, TypeScript y build. Queda la revisión visual/táctil
+y de dos clientes reales indicada en continuidad.
+
+Monstruos GM · 2026-11-29: Nueva ofrece una sección principal independiente,
+montada directamente con el mismo controlador de Combate. Contenido de Nueva
+conserva Conjuros/Equipo/Comerciantes. El catálogo y editor de monstruos usan
+presentación compacta y paleta Nueva con comandos compartidos; filtros/orden
+se guardan localmente. Borradores y dados pendientes protegen aplicar interfaz.
+Tradicional y la elección por rol se conservan. El prototipo offline incorpora
+la sección. Pasaron 198 pruebas en 9 archivos, TypeScript y build; pendiente
+revisión visual y de dos clientes reales con los pasos de continuidad.
+
+Colores GM · 2026-11-29: el combate aislado hereda fondos, texto, bordes y
+acentos de Nueva en ambos temas. No copia el estilo inline de Tradicional ni
+redefine una paleta independiente. Pasaron 15 pruebas focalizadas, TypeScript y
+build; sigue pendiente revisar ambos temas dentro de TaleSpire.
+
+Combate GM en Nueva · 2026-11-29: reemplaza la consulta con apertura de otro
+panel por el mismo controlador operativo montado en Combate. El presentador
+opcional organiza tarjetas, iconos, PG, iniciativa y pestañas sin alterar la
+cola nativa. La instancia GM se reutiliza en contenido/herramientas y conserva
+suscripciones, borradores y dados; aplicar interfaz espera resolución o guardado/
+descarte explícito de campos. Tradicional y sus predeterminadas por rol siguen
+vigentes. El prototipo offline fue actualizado. Pasaron **249 pruebas en 14
+archivos**, TypeScript y build; visual y dos clientes reales siguen pendientes
+por falta de navegador. La presentación GM se carga bajo demanda.
+Detalle en [continuidad](UI_REDESIGN_PROGRESS.md).
+
+Comerciantes en Nueva · 2026-11-29: el acceso desde Más/Equipo abre una vista
+enfocada en comercio, sin controles generales de ficha. La presentación compacta
+reutiliza tarjetas públicas y contratos de comandos de `BrowserApp`, con filtros
+locales, carrito combinado, revisión de saldos/comisión y otras interacciones
+desplegables. Tradicional conserva su presentación; comparte la protección de
+envíos repetidos y dados nativos correlacionados. Cerrar el panel conserva su
+selección; aplicar interfaz espera preparaciones, carrito y operaciones pendientes.
+Pasaron 227 pruebas en diez archivos y TypeScript; build con salida retenida.
+El prototipo sigue offline y sintético. El host de navegador no está disponible:
+revisión visual y dos clientes reales pendientes. La administración GM conserva
+su editor; próximos pasos en [continuidad](UI_REDESIGN_PROGRESS.md).
 
 Ficha compacta de mascota · 2026-11-28: el panel compartido presenta selector,
 valores vitales juntos, iconos/modificadores y pestañas de ficha, acciones,

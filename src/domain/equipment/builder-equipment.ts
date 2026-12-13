@@ -12,6 +12,19 @@ const indices: Record<string, string> = {
   "leatherworker-tools": "leatherworkers-tools", "painter-supplies": "painters-supplies", "tinker-tools": "tinkers-tools",
   "weaver-tools": "weavers-tools", "woodcarver-tools": "woodcarvers-tools",
 };
+
+/** Resolve verified templates only when a builder actually requests them. */
+export function lazyBuilderEquipment(entries: Record<string,EquipmentCatalogDraft>): Record<string,EquipmentCatalogDraft> {
+  return Object.defineProperties({},Object.fromEntries(Object.entries(entries).map(([key,fallback])=>[key,{
+    enumerable:true,configurable:true,
+    get(){
+      const value=canonicalBuilderEquipment(key,fallback);
+      Object.defineProperty(this,key,{value,enumerable:true,configurable:true,writable:true});
+      return value;
+    },
+    set(value:EquipmentCatalogDraft){Object.defineProperty(this,key,{value,enumerable:true,configurable:true,writable:true});},
+  }])));
+}
 /** A bundled fallback lets offline creation use the same verified Spanish identities. */
 export function canonicalBuilderEquipment(index: string, fallback: EquipmentCatalogDraft): EquipmentCatalogDraft {
   const direct = cache.find(e => e.index === (indices[index] ?? index));

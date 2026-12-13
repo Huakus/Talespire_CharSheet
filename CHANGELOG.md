@@ -1,6 +1,28 @@
 # Changelog
 
-Changes to Talespire CharSheet from **1.0.29 through 1.0.46**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+Changes to Talespire CharSheet from **1.0.29 through 1.0.48**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+
+## 1.0.48 — 2026-12-13
+
+- Integrated GM combat and a dedicated monster catalog into Nueva, with compact creature cards, shared controls, native dice routing, persistent list preferences and guarded editing.
+- Added direct spell learning and wizard spellbook copying, including source selection, material costs, school discounts, scroll checks and retry-safe persistence.
+- Made More expand the character section menu inline. Secondary sections use the main content area and retain drafts and carts across navigation.
+- Added session undo/redo for supported character commands, conflict-aware atomic transfers and a shared action history. Editors can be minimized while browsing or filtering during saves.
+- Improved filters with contextual available counts plus original totals, lazy filter editors, cached cards and projections, stable search fields and incremental list updates.
+- Removed native global-blob list preferences and unused native icon/font requests. Precompiled the spell catalog, deferred builder equipment preparation and cached unchanged validated campaign envelopes.
+- Fixed intermittent search input focus, text selection retention and asynchronous operations stealing focus. Reused confirmed command snapshots to avoid redundant campaign reads.
+- Reworked compact merchant trade and loot, preserving combined carts, commission, funds, stock, identification privacy and transaction checks. Removed automated persuasion, intimidation, theft, assault and evidence planting with their dedicated rules and UI.
+- Updated the offline canonical prototype, regression tests, synthetic performance benchmarks, release documentation and production package. Historical merchant data remains readable; no campaign migration is required.
+- Included the [English cumulative release notes for 1.0.46 → 1.0.48](docs/v2/CHANGELOG_1.0.46_TO_1.0.48.md).
+
+## 1.0.47 — 2026-11-28
+
+- Made initiative a direct sheet roll in Nueva, using shared commands, projected bonuses, advantage/disadvantage, locked modes and armed inspiration. Removed the separate initiative panel and retained native result routing across navigation.
+- Added dedicated Traits and Resources and Progression pages in Nueva, including searchable/filterable trait cards, resource and effect controls, a group/trait editor, personal adjustments and a read-only level timeline connected to guided advancement.
+- Made summary traits collapsible with local choices per role, campaign and character. Editors preserve invalid or conflicting drafts; interface changes wait for cached operations and unresolved native dice.
+- Added named pets copied from animals or monsters, with independent editable statistics, traits, actions, spellcasting, HP, conditions and dice. Nueva and Tradicional share the compact pet sheet, icon controls, accessible tooltips and section tabs.
+- Integrated pets as GM combatants with synchronized HP/conditions, safe miniature associations, duplicate prevention and correlated initiative. Failed initiative saves can be retried without rolling again; a living pet can act while its owner is unconscious.
+- Updated the offline canonical prototype, regression coverage, redesign documentation and production distribution. Included the [English release notes for 1.0.46 → 1.0.47](docs/v2/CHANGELOG_1.0.46_TO_1.0.47.md). Visual review and real two-client TaleSpire validation remain pending.
 
 ## 1.0.46 — 2026-11-27
 

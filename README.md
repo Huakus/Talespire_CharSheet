@@ -44,7 +44,7 @@ git add -- dist-v2/v2.html dist-v2/.vite/manifest.json dist-v2/third-party
 ```
 
 The consolidated release notes are in
-[Changelog 1.0.45 → 1.0.46](docs/v2/CHANGELOG_1.0.45_TO_1.0.46.md).
+[Changelog 1.0.46 → 1.0.48](docs/v2/CHANGELOG_1.0.46_TO_1.0.48.md).
 
 The **Interfaz** control defaults to **Tradicional (Actual)** for GMs and **Nueva**
 for players. Choices are local and stored separately for each role. Existing
@@ -59,9 +59,13 @@ icons, source tooltips, XP/level progression, inspiration and temporary/locked
 advantage controls for its skill/ability/save rolls. At zero HP it permits death
 save counters and healing, with other character actions blocked. The third death
 success restores 1 HP atomically in both interfaces. Players start on **Ficha**;
-GMs using Nueva open **Personajes**. Use Interfaz to choose a presentation.
+GMs using Nueva open **Combate**, with operational combat cards in the page;
+character selection is available in **Personajes**. Use Interfaz to choose a presentation.
 Nueva now includes dedicated editors and operational controls for actions,
 spells, equipment, rests, conditions and resources through shared commands.
+Initiative rolls directly from the sheet. Traits and Resources and Progression
+have dedicated pages, and summary traits can be collapsed. Pets are available
+in both interfaces, with editable copied creature profiles and GM combat integration.
 
 The GM **Combate** panel follows TaleSpire's native turn queue, restores saved
 miniature-to-character/creature associations, and receives character initiative

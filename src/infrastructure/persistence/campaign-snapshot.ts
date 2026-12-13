@@ -23,6 +23,11 @@ export const CampaignEnvelopeSchema = z.object({
 
 export type CampaignEnvelope = z.infer<typeof CampaignEnvelopeSchema>;
 
+// Keep one validated envelope as text, rather than retaining another full object graph.
+// Every caller still gets its own mutable snapshot. A different byte changes the cache key.
+let decodedEnvelope: {raw:string; snapshot:string} | undefined;
+const MAX_CACHED_ENVELOPE_LENGTH = 5_000_000;
+
 export async function createCampaignSnapshot(
   input: CampaignV2,
 ): Promise<CampaignSnapshot> {
@@ -36,6 +41,7 @@ export async function createCampaignSnapshot(
 export async function decodeCampaignEnvelope(
   raw: string,
 ): Promise<CampaignSnapshot> {
+  if (decodedEnvelope?.raw===raw) return JSON.parse(decodedEnvelope.snapshot) as CampaignSnapshot;
   let input: unknown;
   try {
     input = JSON.parse(raw);
@@ -83,10 +89,12 @@ export async function decodeCampaignEnvelope(
   });
   const actualChecksum = await checksumJson(campaign);
 
-  return {
+  const snapshot = {
     campaign: cloneJson(campaign),
     checksum: actualChecksum,
   };
+  decodedEnvelope=raw.length<=MAX_CACHED_ENVELOPE_LENGTH?{raw,snapshot:JSON.stringify(snapshot)}:undefined;
+  return snapshot;
 }
 
 export function encodeCampaignEnvelope(snapshot: CampaignSnapshot): string {

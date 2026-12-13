@@ -54,7 +54,7 @@ export function petSpellRolls(d:MonsterDefinition,spell:SpellDefinition,key:stri
   }
   return template.innerHTML;
 }
-export function petSpells(d:MonsterDefinition,catalog:SpellDefinition[],getLevel:(name:string)=>number|undefined):string{
+export function petSpells(d:MonsterDefinition,catalog:readonly SpellDefinition[],getLevel:(name:string)=>number|undefined):string{
   return group('Magia',`<div class="np-pet-cards">${d.spells.map((name,index)=>{
     const found=resolveMonsterSpell(name,catalog);if(!found)return `<article class="np-pet-card"><strong>${esc(name)}</strong><p>No se encontró este conjuro en el catálogo.</p><button type="button" data-pet-action="edit">Revisar conjuros</button></article>`;
     const spell=found.definition,level=Math.max(spell.level,Math.min(9,getLevel(name)??spell.level));

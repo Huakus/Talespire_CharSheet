@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeEquipmentDefinition } from "../../src/domain/equipment/equipment-catalog";
-import { merchantAfterPersuasion, normalizeMerchantInteraction } from "../../src/domain/commerce/merchant-interaction";
+import { normalizeMerchantInteraction } from "../../src/domain/commerce/merchant-interaction";
 import { normalizeMonsterDefinition } from "../../src/domain/monsters/monster-catalog";
 import { normalizeSpellDefinition } from "../../src/domain/spells/spell-catalog";
 import { equipmentDraftExample } from "../fixtures/equipment-definition-drafts";
@@ -500,7 +500,7 @@ describe("Supabase campaign content store", () => {
       name: "Curiosidades de Mirna",
       npcId: "npc_mirna",
       categories: {},
-      interactions: merchantAfterPersuasion(normalizeMerchantInteraction({ commissionPercent: 20, fundsCopper: 5_000 }), true),
+      interactions: normalizeMerchantInteraction({ commissionPercent: 15, fundsCopper: 5_000 }),
     });
 
     const savedMonster = remote.saves.find((save) => save.kind === "monster");

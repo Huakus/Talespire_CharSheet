@@ -85,7 +85,7 @@ describe("unidentified equipment", () => {
     view.activeSheetTab = "interactions"; view.activeMerchantName = "Edran"; view.customMonsters = [npc];
     view.customShops = [{ name: "Edran", npcId: npc.id, categories: {}, interactions: normalizeMerchantInteraction({ state: "dead", loot: true, barter: false }) }];
     const html = view.renderCharacterForm(c);
-    expect(html).toContain('data-merchant-action="loot-selected"'); expect(html).toContain("Inventario del comerciante");
+    expect(html).toContain('data-merchant-action="loot-selected"'); expect(html).toContain("Recoger objetos");
     expect(html).not.toContain("<span>Comprar</span>"); expect(html).not.toContain("<span>Vender</span>");
     expect(html).not.toContain('data-merchant-action="open-cart-review"'); expect(html).not.toContain("Secreto absoluto"); expect(html).not.toContain("Armadura secreta");
   });

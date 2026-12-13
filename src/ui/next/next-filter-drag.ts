@@ -52,6 +52,10 @@ export class ListFilterDrag {
     this.destination = {id: chip.dataset.filterId!, after, element: chip};
     chip.setAttribute('data-filter-drop', after ? 'after' : 'before');
   }
+  private atPoint(x:number,y:number):Element|null {
+    const surface=this.root.getRootNode() as Document|ShadowRoot;
+    return surface.elementFromPoint?.(x,y)??this.root.ownerDocument.elementFromPoint(x,y);
+  }
   private commit(): void {
     const source = this.source, target = this.destination;
     const filters = source && this.read(source.scope);
@@ -106,7 +110,7 @@ export class ListFilterDrag {
     source.moved = true;
     source.element.classList.add('nf-dragging');
     event.preventDefault();
-    this.point(this.chip(this.root.ownerDocument.elementFromPoint(event.clientX, event.clientY)), event.clientX);
+    this.point(this.chip(this.atPoint(event.clientX, event.clientY)), event.clientX);
   };
   private pointerUp = (event: PointerEvent): void => {
     if (!this.source || this.source.pointerId !== event.pointerId) return;
@@ -115,7 +119,7 @@ export class ListFilterDrag {
       this.suppressScope = this.source.scope;
       this.suppressId = this.source.id;
       this.suppressClickUntil = Date.now() + 400;
-      this.point(this.chip(this.root.ownerDocument.elementFromPoint(event.clientX, event.clientY)), event.clientX);
+      this.point(this.chip(this.atPoint(event.clientX, event.clientY)), event.clientX);
       this.commit();
     } else this.cancel();
   };
@@ -132,14 +136,15 @@ export class ListFilterDrag {
     }
   };
   private click = (event: MouseEvent): void => {
-    const chip = this.chip(event.target);
+    const target = event.composedPath()[0] ?? event.target;
+    const chip = this.chip(target);
     if (chip?.dataset.nextList === this.suppressScope && chip.dataset.filterId === this.suppressId && Date.now() < this.suppressClickUntil) {
       this.suppressClickUntil = 0; event.preventDefault(); event.stopImmediatePropagation(); return;
     }
     // Dismiss in place so the original click can still reach game/navigation controls.
     for (const panel of this.root.querySelectorAll<HTMLElement>('.nf-panel:not([hidden])')) {
       const scope = panel.id.replace('filters-', ''), filters = this.read(scope);
-      if (!filters?.editing || (event.target as Element | null)?.closest?.('.nf-editor')?.parentElement === panel || chip?.dataset.nextList === scope) continue;
+      if (!filters?.editing || (target as Element | null)?.closest?.('.nf-editor')?.parentElement === panel || chip?.dataset.nextList === scope) continue;
       filters.editing = null;
       for (const editor of panel.querySelectorAll<HTMLElement>('.nf-editor')) editor.hidden = true;
       for (const button of panel.querySelectorAll<HTMLElement>('.nf-chip')) button.setAttribute('aria-expanded', 'false');

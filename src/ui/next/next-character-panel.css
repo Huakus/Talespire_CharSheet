@@ -1,6 +1,7 @@
 /* Bound character forms, presented inside Nueva's isolated action panel. */
 @import "../design-system/damage-types.css";
 @import "./next-recovery.css";
+@import "./next-merchants.css";
 :host { display:block; min-width:0; color:var(--ui-text); font:13px/1.45 system-ui,sans-serif; }
 * { box-sizing:border-box; min-width:0; }
 [hidden] { display:none !important; }

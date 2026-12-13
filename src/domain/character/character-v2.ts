@@ -120,6 +120,8 @@ export const CharacterV2Schema = z.object({
   traits: z.array(CharacterTraitGroupV2Schema).default([]),
   notes: z.array(CharacterNoteGroupV2Schema).default([]),
   extras: z.array(CharacterExtraV2Schema).default([]),
+  // Legacy campaign data only: retained to validate old snapshot checksums.
+  // Merchant suspicion is no longer read, calculated or updated by the app.
   commerce: z.object({
     suspicionByMerchant: z.record(z.string(), z.number().int().nonnegative()).default({}),
   }).default({ suspicionByMerchant: {} }),

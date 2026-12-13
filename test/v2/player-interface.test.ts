@@ -6,10 +6,9 @@ import { normalizeEquipmentDefinition } from "../../src/domain/equipment/equipme
 import { normalizeMonsterDefinition } from "../../src/domain/monsters/monster-catalog";
 import type { CampaignSnapshot } from "../../src/application/ports/campaign-repository";
 import { InMemoryCampaignRepository } from "../../src/infrastructure/persistence/in-memory-campaign-repository";
-import { BrowserApp, clampMerchantQuantity, combineRollModes, consumeManualRollMode, describeCharacterChanges, experienceProgress, formatCurrencyInLargestDenominations, inspiredRollMode, isValidHitPointAmount, merchantBalancePreview, strengthBasedIntimidationModifier, toggleManualRollMode, toggleManualRollModeLock, type BrowserAppRuntime, type ManualRollModeState } from "../../src/ui/browser-app";
+import { BrowserApp, clampMerchantQuantity, combineRollModes, consumeManualRollMode, describeCharacterChanges, experienceProgress, formatCurrencyInLargestDenominations, inspiredRollMode, isValidHitPointAmount, merchantBalancePreview, toggleManualRollMode, toggleManualRollModeLock, type BrowserAppRuntime, type ManualRollModeState } from "../../src/ui/browser-app";
 import type { TaleSpireTransportDiagnostics } from "../../src/infrastructure/talespire/talespire-player-collaboration";
 import type { GmShop } from "../../src/domain/gm/gm-global-content";
-import type { MerchantDifficultyBreakdown } from "../../src/domain/commerce/merchant-interaction";
 
 interface BrowserAppViewHarness {
   sheetMode: "play" | "edit";
@@ -22,7 +21,6 @@ interface BrowserAppViewHarness {
   merchantMode: "buy" | "sell";
   merchantCartQuantities: Map<string, number>;
   merchantCartReviewShopName: string | null;
-  preparedMerchantRoll: { shopName: string; label: string; challenge: "persuasion" | "intimidation" | "pilfer" | "assault" | "plant-evidence"; difficulty: number; rollExpression: string; breakdown: MerchantDifficultyBreakdown; selections: { item: ReturnType<typeof createCharacter>["inventory"][number]; quantity: number; unitPriceCopper: number }[]; execute: (difficulty: number, selections: { item: ReturnType<typeof createCharacter>["inventory"][number]; quantity: number; unitPriceCopper: number }[]) => Promise<void> } | null;
   includeUnknownSpells: boolean;
   spellPropertyFilters: Set<string>;
   spellTagFilters: Set<string>;
@@ -432,10 +430,6 @@ describe("player interface shell", () => {
     expect(consumeManualRollMode(lockedAdvantage)).toEqual(lockedAdvantage);
     expect(toggleManualRollMode(lockedAdvantage, "disadvantage")).toEqual({ mode: "disadvantage", locked: false });
     expect(toggleManualRollMode(lockedAdvantage, "advantage")).toBeNull();
-    expect(strengthBasedIntimidationModifier({
-      abilityModifiers: { strength: 4, charisma: 1 },
-      skills: { intimidation: 5 },
-    })).toBe(8);
     expect(isValidHitPointAmount("1")).toBe(true);
     expect(isValidHitPointAmount("0")).toBe(false);
     expect(isValidHitPointAmount("-2")).toBe(false);
@@ -1150,7 +1144,7 @@ describe("player interface shell", () => {
     expect(editable).toContain('class="preparation-toggle catalog-preparation">No conocido</span>');
   });
 
-  it("renders merchant actions and situational difficulty in the player sheet", () => {
+  it("renders trade and loot without automated social features in the player sheet", () => {
     const view = harness();
     const { rarity: _rarity, ...dagger } = normalizeEquipmentDefinition({
       name: "Daga",
@@ -1171,7 +1165,7 @@ describe("player interface shell", () => {
       name: "Mirna",
       npcId: "npc_mirna",
       categories: {},
-      interactions: { interaction: true, negotiation: true, intimidation: true, barter: true, loot: true, steal: true, assault: true, plantEvidence: true, reputation: 2, difficulty: 1, commissionPercent: 20, negotiationStep: 5, intimidationReputationLoss: 1, fundsCopper: 10_000, theftsThisInteraction: 0, assaultMaxItems: 3, assaultMaxWeight: 20, state: "active" },
+      interactions: { interaction: true, barter: true, loot: true, commissionPercent: 20, fundsCopper: 10_000, state: "active" },
     }];
     view.customMonsters = [normalizeMonsterDefinition({
       Id: "npc_mirna",
@@ -1187,20 +1181,10 @@ describe("player interface shell", () => {
     expect(list).toContain('data-merchant-action="interact"');
     view.activeMerchantName = "Mirna";
     const html = view.renderCharacterForm(character);
-    expect(html).toContain("<b>Reputación</b><strong>2</strong>");
     expect(html).toContain('data-balance-owner="character"');
     expect(html).toContain('data-balance-owner="merchant"');
     expect(html).toContain('aria-label="Monedas comerciante: 10 PPL (+0 PC)"');
     expect(html).toContain('data-merchant-weight-preview role="meter"');
-    expect(html).toContain("<b>Sospecha</b><strong>+0 CD</strong>");
-    expect(html).toContain("<span>Persuadir</span><strong>CD 12</strong>");
-    expect(html).toContain("<span>Intimidar</span><strong>CD 12</strong>");
-    expect(html).toContain('data-merchant-action="assault-selected"');
-    expect(html).toContain("<span>Asaltar</span><strong>CD 12</strong>");
-    expect(html).toContain("Asalto (FUE)");
-    expect(html).not.toContain("Asaltar transfiere objetos");
-    expect(html).toContain('data-merchant-action="pilfer-item"');
-    expect(html).toContain("<span>Hurtar</span><strong>CD 15</strong>");
     expect(html).not.toContain('data-merchant-select-item');
     expect(html).toContain('data-merchant-select-quantity min="0" max="2" step="1" value="0"');
     expect(html).toContain('data-merchant-quantity-step="-1"');
@@ -1214,9 +1198,7 @@ describe("player interface shell", () => {
     expect(html.indexOf('merchant-commerce-mode-switch')).toBeLessThan(html.indexOf('merchant-resource-stack'));
     expect(html).toContain('data-merchant-action="open-cart-review" disabled');
     expect(html).not.toContain('data-merchant-action="loot-selected"');
-    expect(html).toContain('data-merchant-action="assault-selected" data-merchant-base-dc="12" data-merchant-dc-label="Asaltar" disabled');
     expect(html).toContain('data-merchant-mode="buy" class="buy active"');
-    expect(html.indexOf('data-merchant-mode="buy"')).toBeLessThan(html.indexOf('data-merchant-action="persuade"'));
     expect(html).not.toContain('data-merchant-difficulty type="number"');
     expect(html).toContain('id="inventory-search"');
     expect(html).not.toContain('data-include-unowned-inventory');
@@ -1232,45 +1214,12 @@ describe("player interface shell", () => {
     expect(view.renderCharacterForm(character)).toContain('data-merchant-select-quantity min="0" max="2" step="1" value="1"');
     view.merchantCartReviewShopName = "Mirna";
     const reviewHtml = view.renderCharacterForm(character);
-    expect(reviewHtml).toContain('class="merchant-cart-dialog merchant-roll-dialog"');
+    expect(reviewHtml).toContain('class="merchant-cart-dialog"');
     expect(reviewHtml).toContain('Comisión 20% sólo sobre la diferencia');
     expect(reviewHtml).toContain('No se intercambian monedas');
     expect(reviewHtml).toContain('Peso del inventario');
-    character.commerce.suspicionByMerchant.npc_mirna = 2;
-    const suspiciousHtml = view.renderCharacterForm(character);
-    expect(suspiciousHtml).toContain("<b>Sospecha</b><strong>+4 CD</strong>");
-    expect(suspiciousHtml).toContain("<span>Hurtar</span><strong>CD 19</strong>");
-    delete character.commerce.suspicionByMerchant.npc_mirna;
+    expect(html).not.toMatch(/data-merchant-action="(?:persuade|intimidate|pilfer-item|assault-selected|plant-item)"/);
     view.merchantMode = "sell";
-    const sellHtml = view.renderCharacterForm(character);
-    expect(sellHtml).toContain('data-merchant-action="plant-item"');
-    expect(sellHtml).toContain("<span>Implantar</span><strong>CD 15</strong>");
-    view.preparedMerchantRoll = {
-      shopName: "Mirna",
-      label: "Persuadir",
-      challenge: "pilfer",
-      difficulty: 0,
-      rollExpression: "1d20+5",
-      selections: [{ item: view.customMonsters[0]!.inventory[0]!, quantity: 1, unitPriceCopper: 240 }],
-      breakdown: {
-        parts: [
-          { label: "Base", value: 10, explanation: "Base de toda interacción" },
-          { label: "Reputación", value: -2, explanation: "La confianza reduce la CD" },
-          { label: "Defensa del NPC", value: 3, explanation: "CAR del NPC" },
-          { label: "Dificultad del comerciante", value: 1, explanation: "Configuración del GM" },
-          { label: "Dificultad de este intento", value: 0, explanation: "Modificador puntual" },
-        ],
-        total: 12,
-      },
-      execute: async () => undefined,
-    };
-    const prepared = view.renderCharacterForm(character);
-    expect(prepared).toContain('data-merchant-action="roll-prepared"');
-    expect(prepared).toContain('class="merchant-roll-dialog" open');
-    expect(prepared).toContain('data-merchant-difficulty type="number"');
-    expect(prepared).toContain('data-merchant-roll-item-id="inv_22222222222222222222222222222222" type="number" min="1" max="2"');
-    expect(prepared).toContain('data-merchant-roll-expression>1d20+5</strong> contra <strong data-merchant-roll-dc>CD 12</strong>');
-    expect(prepared).toContain("Reputación");
-    expect(prepared).not.toContain("Ningún efecto se aplica antes del resultado");
+    expect(view.renderCharacterForm(character)).not.toContain('data-merchant-action="plant-item"');
   });
 });

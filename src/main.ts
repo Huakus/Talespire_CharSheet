@@ -13,7 +13,6 @@ import {
 } from "./infrastructure/talespire/talespire-campaign-blob-store";
 import "./ui/interface-shell.css";
 import { browserSymbiotePreferences } from "./ui/symbiote-preferences";
-import { loadTaleSpireListPreferences } from "./infrastructure/talespire/talespire-list-preferences";
 import { hasUnsavedFormFields } from "./ui/interface-switch-guard";
 import { startupInterface, type InterfaceRole, type InterfaceVersion } from "./ui/interface-preference";
 import { mountInterfaceShell } from "./ui/interface-shell";
@@ -130,7 +129,9 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
   const clientRole = api.clients ? await resolveTaleSpireClientRole(api.clients) : "player";
   selectInterfaceRole(clientRole);
   const views = await selectedViews();
-  const listPreferences = await loadTaleSpireListPreferences(api.localStorage.global, interfacePreferences);
+  // UI preferences belong to this WebView. Reading/writing the native global blob
+  // on a filter edit can stall the whole game, even when deferred until after paint.
+  const listPreferences = interfacePreferences;
   activeListPreferences=listPreferences;
   const blobStore = new TaleSpireCampaignBlobStore(api.localStorage.campaign);
   const primaryRepository = new BlobCampaignRepository(

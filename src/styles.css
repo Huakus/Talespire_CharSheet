@@ -805,14 +805,6 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .inventory-attunement-control section > strong { color: var(--character-color); font-size: .65rem; }
 .inventory-attunement-control ul { display: grid; gap: 2px; margin: 0; padding-left: 16px; color: var(--ui-text-secondary); font-size: .65rem; }
 .inventory-dense-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 4px; }
-.merchant-roll-confirmation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.merchant-roll-confirmation span { flex: 1 1 240px; }
-.merchant-roll-confirmation > header { display: flex; justify-content: space-between; gap: 8px; width: 100%; }
-.merchant-roll-confirmation > p { flex-basis: 100%; margin: 0; }
-.merchant-roll-equation { padding: 6px 8px; border-radius: 6px; background: #0002; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.merchant-roll-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); flex-basis: 100%; gap: 5px; }
-.merchant-roll-breakdown > span { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px; border: 1px solid #ffffff22; border-radius: 6px; }
-.merchant-roll-breakdown small { grid-column: 1 / -1; color: var(--muted); }
 .inventory-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 6px; min-width: 0; padding: 6px; border: 1px solid var(--ui-border-subtle); border-radius: 4px; background: var(--ui-bg-sunken); }
 .inventory-row.equipped { border-left: 3px solid var(--character-color); }
 .inventory-list-group { display: grid; gap: 4px; margin-top: 7px; }
@@ -1117,11 +1109,6 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .merchant-state { padding: 2px 5px; color: var(--ui-text-secondary); background: #222920; border-radius: 3px; font-size: .58rem; font-weight: 800; text-transform: uppercase; }
 .merchant-state[data-state="unconscious"] { color: #d5bd79; }
 .merchant-state[data-state="dead"] { color: var(--ui-danger); }
-.merchant-compact-facts { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; color: var(--ui-text-muted); font-size: .62rem; }
-.merchant-compact-facts strong { color: #d8dfd4; }
-.merchant-difficulty { display: grid; grid-template-columns: auto 56px minmax(100px, 1fr); align-items: center; gap: 5px; color: var(--ui-text-secondary); font-size: .63rem; }
-.merchant-difficulty input { padding: 4px 5px; }
-.merchant-difficulty small { color: var(--ui-text-faint); }
 .merchant-primary-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .merchant-primary-actions button, .merchant-stock button, .merchant-exchange button { padding: 4px 6px; color: var(--character-color); background: var(--ui-accent-surface); border: 1px solid color-mix(in srgb, var(--character-color) 50%, var(--ui-border-subtle)); border-radius: 4px; font-size: .63rem; font-weight: 800; }
 .merchant-stock { display: grid; gap: 3px; }
@@ -1171,23 +1158,11 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .merchant-item-selector.disabled { opacity: .45; }
 .merchant-pilfer-button { padding: 4px 6px; font-size: .6rem; white-space: nowrap; }
 .merchant-inventory-item .inventory-row-stats small { margin-right: 2px; }
-.merchant-rule-note { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--character-color) 22%, #34392f); border-radius: 5px; color: var(--ui-text-secondary); font-size: .66rem; line-height: 1.35; }
 .merchant-card-heading-tools, .merchant-heading-tools { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
 .merchant-funds-indicator { min-width: 92px; min-height: 31px; padding: 3px 5px; }
 .merchant-funds-indicator > small { font-size: .51rem; }
 .merchant-detail-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .merchant-back-button { min-height: 31px; }
-.merchant-stat-ledger { display: grid; grid-template-columns: 1.05fr .75fr 1.35fr; gap: 4px; }
-.merchant-stat-ledger > section { display: flex; align-content: start; align-items: baseline; flex-wrap: wrap; gap: 3px 9px; min-width: 0; padding: 5px 7px; background: var(--ui-bg-sunken); border-left: 2px solid color-mix(in srgb, var(--character-color) 48%, var(--ui-border-subtle)); border-radius: 4px; }
-.merchant-stat-ledger > section > small { flex: 1 0 100%; color: var(--ui-text-faint); font-size: .52rem; font-weight: 850; letter-spacing: .045em; text-transform: uppercase; }
-.merchant-stat-ledger span { display: inline-flex; align-items: baseline; gap: 4px; color: var(--ui-text-muted); font-size: .61rem; white-space: nowrap; }
-.merchant-stat-ledger b { font-weight: 650; }
-.merchant-stat-ledger strong { color: var(--character-color); font-size: .68rem; }
-.merchant-action-bar { display: flex; align-items: stretch; flex-wrap: wrap; gap: 3px; padding: 3px; background: #0d110d; border: 1px solid var(--ui-border-subtle); border-radius: 5px; }
-.merchant-action-bar button { display: flex; align-items: baseline; justify-content: center; gap: 4px; flex: 1 1 92px; min-height: 29px; padding: 4px 7px; color: var(--character-color); background: var(--ui-accent-surface); border: 1px solid color-mix(in srgb, var(--character-color) 45%, var(--ui-border-subtle)); border-radius: 3px; font-size: .64rem; font-weight: 800; }
-.merchant-action-bar button strong { color: var(--ui-text-secondary); font-size: .58rem; white-space: nowrap; }
-.merchant-action-bar .merchant-mode-action { flex-basis: 78px; color: var(--ui-text-muted); background: transparent; border-color: transparent; }
-.merchant-action-bar .merchant-mode-action.active { color: var(--ui-on-accent); background: var(--character-color); border-color: var(--character-color); }
 .merchant-item-controls { display: grid; justify-items: end; gap: 3px; }
 .merchant-quantity-control { display: grid; justify-items: center; gap: 2px; min-width: 58px; padding: 3px; background: var(--ui-bg-sunken); border: 1px solid var(--ui-border-subtle); border-radius: 4px; }
 .merchant-quantity-control > div { display: grid; grid-template-columns: repeat(2, 25px); gap: 3px; }
@@ -1196,9 +1171,6 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .merchant-quantity-control input { width: 53px; min-height: 24px; padding: 2px 3px; font-size: .67rem; font-weight: 850; text-align: center; }
 .merchant-quantity-control small { color: var(--ui-text-muted); font-size: .54rem; font-weight: 750; line-height: 1; }
 .merchant-quantity-control.disabled { opacity: .4; }
-.merchant-item-challenge-button { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 4px 5px; color: var(--character-color); background: var(--ui-accent-surface); border: 1px solid color-mix(in srgb, var(--character-color) 50%, var(--ui-border-subtle)); border-radius: 4px; font-size: .59rem; font-weight: 800; white-space: nowrap; }
-.merchant-item-challenge-button strong { color: var(--ui-text-secondary); font-size: .55rem; }
-.merchant-item-challenge-button:disabled, .merchant-action-bar button:disabled { cursor: not-allowed; filter: grayscale(.55); opacity: .35; }
 .merchant-price-stat { gap: 3px; }
 .merchant-price-stat > em { color: var(--ui-text-muted); font-size: .56rem; font-style: normal; }
 .merchant-price { display: inline-flex; align-items: baseline; gap: 3px; }
@@ -1206,22 +1178,7 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .merchant-price strong, .merchant-price small { color: var(--coin-tone); font-size: .64rem; }
 .merchant-price small { font-size: .54rem; font-weight: 800; opacity: .82; }
 .merchant-price > i { color: var(--ui-border-strong); font-size: .55rem; font-style: normal; }
-.merchant-roll-dialog { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 11px; background: #050805c7; border: 0; color: inherit; }
-.merchant-roll-confirmation { display: grid; gap: 8px; width: min(680px, calc(100vw - 22px)); max-height: calc(100vh - 22px); padding: 10px; overflow-y: auto; color: var(--ui-text-secondary); background: var(--ui-bg-surface); border: 1px solid color-mix(in srgb, var(--character-color) 60%, var(--ui-border)); border-radius: 7px; box-shadow: 0 16px 38px #000d; }
-.merchant-roll-confirmation > header { display: flex; align-items: start; justify-content: space-between; gap: 8px; width: 100%; }
-.merchant-roll-confirmation > header > div { display: grid; gap: 2px; }
-.merchant-roll-confirmation > header small { color: var(--ui-text-muted); font-size: .58rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-.merchant-roll-confirmation > header strong { color: var(--ui-text); font-size: .85rem; }
-.merchant-roll-confirmation .icon-button { width: 27px; height: 27px; padding: 0; color: var(--ui-text-secondary); background: var(--ui-bg-sunken); border: 1px solid var(--ui-border); border-radius: 4px; font-size: 1rem; }
-.merchant-roll-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 5px; }
-.merchant-roll-inputs label { display: grid; grid-template-columns: minmax(0, 1fr) 58px auto; align-items: center; gap: 4px; min-width: 0; padding: 5px 6px; color: var(--ui-text-secondary); background: var(--ui-bg-sunken); border-radius: 4px; font-size: .62rem; }
-.merchant-roll-inputs label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.merchant-roll-inputs input { width: 58px; padding: 4px; text-align: center; }
-.merchant-roll-inputs small { color: var(--ui-text-faint); font-size: .55rem; }
-.merchant-roll-equation, .merchant-roll-versus { margin: 0; }
-.merchant-roll-confirmation > footer { display: flex; justify-content: flex-end; gap: 4px; }
-.merchant-roll-confirmation > footer button { min-height: 29px; padding: 4px 8px; color: var(--character-color); background: var(--ui-accent-surface); border: 1px solid color-mix(in srgb, var(--character-color) 50%, var(--ui-border-subtle)); border-radius: 4px; font-size: .64rem; font-weight: 800; }
-.merchant-roll-confirmation > footer button:disabled { cursor: not-allowed; opacity: .35; }
+.merchant-cart-dialog { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 11px; background: #050805c7; border: 0; color: inherit; }
 .merchant-cart-review { display: grid; gap: 8px; width: min(760px, calc(100vw - 22px)); max-height: calc(100vh - 22px); padding: 11px; overflow-y: auto; color: var(--ui-text-secondary); background: var(--ui-bg-surface); border: 1px solid color-mix(in srgb, var(--character-color) 60%, var(--ui-border)); border-radius: 7px; box-shadow: 0 16px 38px #000d; }
 .merchant-cart-review > header { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .merchant-cart-review > header > div { display: grid; gap: 2px; }
@@ -1255,7 +1212,6 @@ button[type="submit"], .secondary-button { padding: 6px 9px; font-size: .72rem; 
 .gm-shop-inventory { display: grid; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid #34392f; }
 .gm-shop-inventory .section-heading { margin: 0; }
 .gm-shop-inventory-item .card-description { margin: 4px 0 0; max-height: 4.2em; overflow: hidden; }
-.merchant-derived-stats { margin: 0; padding: 5px 7px; color: var(--ui-text-secondary); background: var(--ui-bg-sunken); border-radius: 4px; font-size: .65rem; }
 .catalog-toggle:not(.active) { border-style: dashed; opacity: .65; }
 .catalog-spell { border-style: dashed; }
 .spell-card-controls { display: flex; align-items: end; justify-content: end; flex-wrap: wrap; gap: 3px; }
@@ -1277,10 +1233,7 @@ select[data-cast-slot-level] { overflow-y: auto !important; scrollbar-gutter: au
   .spell-search-row { grid-template-columns: minmax(0, 1fr) auto; }
   .description-toggle { min-height: 25px; }
   .merchant-exchange { grid-template-columns: minmax(0, 1fr); }
-  .merchant-difficulty { grid-template-columns: minmax(0, 1fr) 56px; }
-  .merchant-difficulty small { grid-column: 1 / -1; }
   .merchant-operation-summary { grid-template-columns: minmax(0, 1fr) auto; }
-  .merchant-stat-ledger { grid-template-columns: 1fr; }
   .merchant-detail-heading { align-items: start; }
   .merchant-heading-tools { flex-wrap: wrap; }
   .merchant-funds-indicator { order: 3; }
@@ -2447,10 +2400,8 @@ dialog { color: var(--ui-text); }
 .gm-editor-components { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 8px; }
 .gm-content-editor textarea { min-width: 0; min-height: 70px; padding: 8px; font-size: .75rem; line-height: 1.45; resize: vertical; }
 .gm-spell-editor textarea[name="description"] { min-height: 150px; }
-.gm-content-editor .field-help, .gm-content-editor .merchant-rule-note { margin: 0; color: var(--ui-text-muted); font-size: .66rem; line-height: 1.4; }
 .gm-content-editor [hidden] { display: none !important; }
 .gm-content-editor .gm-shop-inventory { margin: 0; padding: 10px; border: 1px solid var(--ui-border-subtle); border-radius: 5px; background: var(--ui-bg-sunken); }
-.gm-content-editor .merchant-derived-stats { margin: 0; padding: 6px 8px; font-size: .71rem; border-left: 2px solid var(--character-color); }
 .gm-content-editor .inventory-capability-editor :is(input, select), .gm-content-editor .inventory-bonus-editor :is(input, select) { min-width: 0; }
 .gm-editor-section input[type="number"] { max-width: 100%; }
 @container gm-editor (max-width: 400px) {

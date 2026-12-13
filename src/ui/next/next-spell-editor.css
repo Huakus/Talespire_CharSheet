@@ -17,3 +17,5 @@ output{font-variant-numeric:tabular-nums;font-size:12px;font-weight:600;color:va
 .se-spell summary svg{width:14px;height:14px;margin-left:auto}[data-se-known-more]{justify-self:center}
 @container(max-width:360px){.se-settings{grid-template-columns:repeat(2,minmax(0,1fr))}.se-settings>label:first-child{grid-column:1/-1}.se-origin{max-width:100px}.se-heading>button{font-size:12px}}
 @media(pointer:coarse){button,input,select,.se-spell summary{min-height:44px}}
+
+.se-check{display:flex;align-items:center;gap:6px}.se-check input{width:auto;flex:none}

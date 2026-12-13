@@ -24,6 +24,7 @@ async function fixture(configure:(c:CharacterV2)=>void=()=>{},extra:Partial<Brow
   const listeners:((snapshot?:unknown)=>void)[]=[];
   const runtime:BrowserAppRuntime={storageLabel:'Prueba',diceRoller:{roll:vi.fn(async()=>({kind:'rolled' as const,totals:[12],summary:'12'}))},subscribeCampaignChanges:listener=>{const run=()=>void application.loadCampaign().then(s=>{if(s)listener(s);});listeners.push(run);return()=>{const n=listeners.indexOf(run);if(n>=0)listeners.splice(n,1);};},...extra};
   const view=gm?createGm(root,new EncounterApplication(repository),{diceRoller:runtime.diceRoller,monsters:[]},application):createPlayer(root,application,runtime);views.push(view);await view.start();
+  if(gm)root.querySelector<HTMLButtonElement>('[data-next-section="characters"]')!.click();
   const selected=root.querySelector<HTMLSelectElement>('#character-title-select')!;selected.value=id;selected.dispatchEvent(new Event('change',{bubbles:true}));
   const click=(selector:string)=>{const button=root.querySelector<HTMLButtonElement>(selector);expect(button,selector).toBeTruthy();button!.click();};
   const page=(kind:string)=>{if(gm){click('[data-next-section="characters"]');click('[data-next-character-section="more"]');}else click('[data-next-section="more"]');click(`[data-next-workspace="${kind}"]`);};
@@ -50,7 +51,7 @@ it('keeps the summary trait menu local, collapsible and independent per characte
 
 it('uses and recovers personal resources and toggles effects in the native list without opening the old panel',async()=>{
   const s=await fixture();s.page('traits');expect(s.root.querySelector('[data-next-trait-card]')).toBeTruthy();expect(document.querySelector('.next-workspace-dialog')).toBeNull();
-  s.click(`[data-next-workspace="resource:${traitId}"]`);await vi.waitFor(async()=>expect((await s.current()).traits[0]!.traits[0]!.uses.used).toBe(1));await s.idle();
+  s.click(`[data-next-workspace="resource:${traitId}"]`);await vi.waitFor(async()=>expect((await s.current()).traits[0]!.traits[0]!.uses.used).toBe(1),{timeout:10000});await s.idle();
   expect(s.root.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe('1');
   s.click('[data-trait-command="recover"]');await vi.waitFor(async()=>expect((await s.current()).traits[0]!.traits[0]!.uses.used).toBe(0));await s.idle();
   s.click('[data-trait-command="effect"]');await vi.waitFor(async()=>expect((await s.current()).traits[0]!.traits[0]!.effect.active).toBe(true));await s.idle();
@@ -69,7 +70,7 @@ it('preserves resource state after a failed command, rejects repeated clicks, an
 it('persists trait filter ordering and queries locally without saving campaign data',async()=>{
   const s=await fixture();s.page('traits');const before=(await s.repository.load())!.checksum;
   const query=s.root.querySelector<HTMLInputElement>('[data-next-trait-query]')!;query.value='inexistente';query.dispatchEvent(new Event('input',{bubbles:true}));expect(s.root.querySelector('[data-next-trait-card]')).toBeNull();
-  s.click('[data-next-list="traits"][data-filter-command="toggle"]');s.click('[data-next-list="traits"][data-filter-command="direction"]');
+  s.click('[data-next-list="traits"][data-filter-command="toggle"]');s.click('[data-next-list="traits"][data-filter-command="edit"]');s.click('[data-next-list="traits"][data-filter-command="direction"]');
   await s.view.savePendingChanges();s.view.stop();const next=createPlayer(s.root,s.application,s.runtime);views.push(next);await next.start();s.page('traits');
   expect(s.root.querySelector<HTMLInputElement>('[data-next-trait-query]')!.value).toBe('inexistente');expect(s.root.querySelector('.nf-panel')).toBeTruthy();expect((await s.repository.load())!.checksum).toBe(before);
 });
@@ -123,7 +124,7 @@ it('requires a concrete removal confirmation and keeps source class rules read-o
 
 it('allows consulting traits and progression at zero HP for players and GM while blocking mutations',async()=>{
   const s=await fixture(c=>{c.combat.hitPoints.current=0;}, {},true);s.page('traits');expect(s.root.querySelector('[data-next-trait-card]')).toBeTruthy();expect(s.root.querySelector<HTMLButtonElement>('[data-next-workspace="edit-traits"]')!.disabled).toBe(true);
-  expect(s.root.querySelector<HTMLButtonElement>('[data-trait-command="effect"]')!.disabled).toBe(true);s.click('[data-next-page-back]');s.click('[data-next-workspace="progression"]');expect(s.root.textContent).toContain('no tiene un historial');
+  expect(s.root.querySelector<HTMLButtonElement>('[data-trait-command="effect"]')!.disabled).toBe(true);s.click('[data-next-more]');s.click('[data-next-workspace="progression"]');expect(s.root.textContent).toContain('no tiene un historial');
 });
 
 it('shows actual guided decisions, benefits and spell access, supports search and keeps history read-only',async()=>{

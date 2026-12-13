@@ -4,7 +4,7 @@ import srdEquipment from "./phb-srd-equipment.json";
 import type { SkillKey } from "./character-checks";
 import type { EquipmentCatalogDraft } from "../equipment/equipment-catalog";
 import { normalizeEquipmentDefinition } from "../equipment/equipment-catalog";
-import { canonicalBuilderEquipment } from "../equipment/builder-equipment";
+import { lazyBuilderEquipment } from "../equipment/builder-equipment";
 
 export const FIGHTER_SKILLS: readonly SkillKey[] = ["acrobatics", "animalHandling", "athletics", "history", "insight", "intimidation", "perception", "survival"];
 export const FIGHTER_ASI_LEVELS = [4, 6, 8, 12, 14, 16, 19];
@@ -77,7 +77,7 @@ const rows: WeaponRow[] = [
   ["longbow", "Arco largo", "martial-ranged", "1d8", 2, 50, "piercing", "ammunition,heavy,two-handed", 150, 600],
   ["net", "Red", "martial-ranged", "", 3, 1, "", "special,thrown", 5, 15],
 ];
-export const BUILDER_WEAPONS = Object.fromEntries(rows.map(([key, name, category, dice, weight, gold, type, properties = "", normal, long, versatile = ""]) => [key, {
+const rawWeapons = Object.fromEntries(rows.map(([key, name, category, dice, weight, gold, type, properties = "", normal, long, versatile = ""]) => [key, {
   ...item(name, "weapon", weight, gold, [
     properties.includes("loading") ? "Recarga: solo un disparo por acción, acción adicional o reacción, aunque tengas Ataque Extra." : "",
     properties.includes("ammunition") ? "Munición: gastá una unidad por disparo; para recargar un arma de una mano necesitás la otra libre." : "",
@@ -92,7 +92,9 @@ export const BUILDER_WEAPONS = Object.fromEntries(rows.map(([key, name, category
   weapon: { category, range: category.includes("ranged") ? "ranged" : "melee", normalRange: normal ?? null, longRange: long ?? null, damageExpression: dice, versatileDamageExpression: versatile, damageType: type, attackBonus: 0, damageBonus: 0 },
 }])) as Record<string, EquipmentCatalogDraft>;
 
-export const BUILDER_GEAR: Record<string, EquipmentCatalogDraft> = {
+export const BUILDER_WEAPONS = lazyBuilderEquipment(rawWeapons);
+
+const rawGear: Record<string, EquipmentCatalogDraft> = {
   ...EXTRA_GEAR,
   "chain-mail": { ...item("Cota de malla", "armor", 55, 75, "Fuerza 13; desventaja en Sigilo."), armor: { base: 16, dexterityBonus: false, maximumDexterityBonus: null, armorCategory: "heavy", stealthDisadvantage: true, strengthRequirement: 13 } },
   leather: { ...item("Armadura de cuero", "armor", 10, 10), armor: { base: 11, dexterityBonus: true, maximumDexterityBonus: null, armorCategory: "light", stealthDisadvantage: false, strengthRequirement: 0 } },
@@ -127,7 +129,9 @@ export const BUILDER_GEAR: Record<string, EquipmentCatalogDraft> = {
   letter: item("Carta con una pregunta pendiente", "adventuring-gear", 0, 0),
 };
 
-export const PHB_EQUIPMENT: Record<string, EquipmentCatalogDraft> = {
+export const BUILDER_GEAR = lazyBuilderEquipment(rawGear);
+
+const rawEquipment: Record<string, EquipmentCatalogDraft> = {
   ...Object.fromEntries(srdEquipment.map((row) => {
     const definition = normalizeEquipmentDefinition(row);
     const raw = row as unknown as { armor_category?: string; quantity?: number; cost?: { quantity: number; unit: string } };
@@ -141,18 +145,18 @@ export const PHB_EQUIPMENT: Record<string, EquipmentCatalogDraft> = {
     }
     return [row.index, definition];
   })),
-  ...BUILDER_GEAR, ...BUILDER_WEAPONS,
+  ...rawGear, ...rawWeapons,
 };
-for (const [key, value] of Object.entries(BUILDER_WEAPONS)) BUILDER_WEAPONS[key] = canonicalBuilderEquipment(key, value);
-for (const [key, value] of Object.entries(BUILDER_GEAR)) BUILDER_GEAR[key] = canonicalBuilderEquipment(key, value);
-for (const [key, value] of Object.entries(PHB_EQUIPMENT)) PHB_EQUIPMENT[key] = canonicalBuilderEquipment(key, value);
+export const PHB_EQUIPMENT = lazyBuilderEquipment(rawEquipment);
 export function equipmentGoldCost(key: string): number {
   const cost = PHB_EQUIPMENT[key]?.cost;
   return cost ? cost.quantity * ({ cp: .01, sp: .1, ep: .5, gp: 1, pp: 10 }[cost.unit.toLowerCase()] ?? 1) : Infinity;
 }
 // Gifts and narrative background objects have no purchase price; zero does not
 // mean that a shop gives them away. They remain available in background grants.
-export const PHB_PURCHASABLE_EQUIPMENT = Object.fromEntries(Object.entries(PHB_EQUIPMENT).filter(([, item]) => item.cost.quantity > 0));
+export const PHB_PURCHASABLE_EQUIPMENT: Record<string,EquipmentCatalogDraft> = Object.defineProperties({},Object.fromEntries(Object.entries(rawEquipment).filter(([, item])=>item.cost.quantity>0).map(([key])=>[key,{
+  enumerable:true,configurable:true,get:()=>PHB_EQUIPMENT[key],
+}])));
 
 export function defaultFighterCreation(name = ""): FighterCreation {
   const creation = FighterCreationSchema.parse({ name: name || "Borrador", playerName: "", race: "human", abilityMethod: "standard-array", baseAbilities: { strength: 15, dexterity: 13, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8 }, skills: ["athletics", "perception"], racialSkillReplacement: null, languages: ["Goblin"], dwarfTool: null, background: structuredClone(BACKGROUND_PRESETS.acolyte), style: "defense", equipment: { armor: "chain-mail", primary: "longsword", secondary: null, shield: true, backup: "crossbow", pack: "explorer" }, personality: "" });

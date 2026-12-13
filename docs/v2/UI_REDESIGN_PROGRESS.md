@@ -1,6 +1,6 @@
 # Continuidad del rediseño de interfaz
 
-Actualizado: 2026-11-28.
+Actualizado: 2026-12-13.
 Leer este documento primero al continuar el rediseño. El usuario autorizó comenzar
 la implementación y pidió que las próximas interacciones conozcan el siguiente
 paso y cómo ejecutarlo. La implementación general está autorizada; respetar la
@@ -8,6 +8,690 @@ paso y cómo ejecutarlo. La implementación general está autorizada; respetar l
 aplicar nuevos cambios de presentación.
 
 ## Estado actual
+
+### Versión 1.0.48 y changelog completo · 2026-12-13
+
+A pedido del usuario se prepara la siguiente versión local, 1.0.48, con todos
+los cambios pendientes. `manifest.json`, README y changelog principal quedan
+actualizados. `CHANGELOG_1.0.46_TO_1.0.48.md` consolida la versión local anterior
+y esta entrega; `CHANGELOG_NEXT_COMMIT.md` describe en inglés el diff actual,
+distinguiendo las funcionalidades de 1.0.47 que ya estaban en HEAD.
+
+El paquete `release/Talespire_CharSheet-1.0.48-modio.zip` usa sólo los 27
+recursos del manifiesto Vite actual. Se comprobaron 36 entradas del ZIP,
+121 referencias locales, igualdad byte a byte, licencia, documentación,
+ambas interfaces y los IDs de comunicación local/público. TypeScript y
+`npm run package:modio` pasaron; permanece el aviso conocido de chunks grandes.
+Resultados completos y SHA256 en `release-1.0.48-validation.json`.
+
+Validación: se ejecutaron 193 archivos y 1799 pruebas V2; pasaron 1798 en
+la ejecución completa. El caso exhaustivo de 54 combinaciones del Cazador
+alcanzó su límite existente de 15 s. Se repitió sin cambios todo el archivo
+de Explorador de forma aislada y pasaron sus 15 pruebas. No se elevó su límite en el
+código ni se cambiaron reglas para hacer pasar la suite. Todos los casos
+quedaron comprobados entre ambas ejecuciones; el registro conserva el fallo
+inicial y la revalidación. Pasaron también `git diff --check`, TypeScript,
+build, integridad del ZIP y verificación del hash de fuentes tras compilar.
+
+Siguiente tarea concreta: instalar/recargar 1.0.48 y revisar en TaleSpire los
+recorridos de Conjuros, filtros, Más, comercio/botín y Combate/Monstruos del GM,
+con borradores y dados pendientes. Falta revisión visual y con dos clientes
+reales; el fallo del tablero vacío al primer ingreso no tiene arreglo confirmado.
+No se tocaron `.localstorage/`, Toolset ni la base de datos.
+
+
+### Más integrado al menú de secciones · 2026-12-13
+
+Por pedido del usuario, Más expande las opciones secundarias hacia abajo en
+la misma navegación. No cambia el contenido ni reconstruye buscadores al
+abrirse/cerrarse. Elegir una sección colapsa las opciones; Escape también las
+cierra y devuelve el foco a Más. La selección secundaria queda indicada en el
+menú cuando se vuelve a expandir. Se aplica a jugadores y al personaje del GM.
+
+- Se retira la pantalla intermedia de Más y el botón de volver de Rasgos,
+  Progresión y Mascotas. Las ocho opciones usan el área principal de la ficha.
+- Notas del personaje, Extras, Comerciantes, Editar ficha y Campaña se montan
+  bajo demanda sin diálogo, minimizar/cerrar ni selector de sección duplicado.
+  Se mantienen los controles Jugar/Editar de Notas y Extras y los comandos
+  compartidos existentes. Los editores puntuales siguen siendo operaciones.
+- Se conserva cada vista visitada por campaña, personaje y sección para
+  retener campos y carritos al navegar. Se evitan montajes tardíos sobre otra
+  sección y se liberan sus suscripciones al cerrar Nueva. Las respuestas
+  confirmadas actualizan la ficha sin otra lectura de campaña. Un intercambio
+  o carrito pendiente sigue impidiendo descartar operaciones al cambiar de interfaz.
+- Prototipo canónico offline actualizado en el mismo archivo.
+
+Validación: pasaron 273 pruebas en 11 archivos (Nueva, Tradicional,
+comercio, mascotas, progresión, historial, GM y prototipo). Tras los ajustes
+finales se revalidaron las 99 pruebas de juego/comercio y las 47 del prototipo.
+Incluye conservar el mismo buscador al desplegar Más, abrir todas las secciones
+en el contenido principal, recuperar el mismo campo sin guardar, preservar
+borradores ante notificaciones y sincronizar la cabecera tras guardar desde
+una sección. Pasaron TypeScript y el build con `--emptyOutDir=false --manifest`;
+persiste el aviso de chunks grandes. Falta comprobar el resultado visual y el
+teclado dentro de TaleSpire; las pruebas usaron campañas en memoria. No se
+modificaron datos de `.localstorage/` ni el backend.
+
+Siguiente tarea concreta: recargar el symbiote y comprobar Más en el menú del
+jugador y del personaje del GM. Elegir cada opción, verificar el ancho del
+contenido y volver a un borrador de Notas/Extras y a un carrito sin confirmar.
+Los controles generales de campaña del GM conservan su recorrido independiente.
+
+
+### Comerciantes: retiradas las interacciones sociales automáticas · 2026-12-12
+
+El usuario pidió eliminar Persuadir, Intimidar, Hurtar, Asaltar e Implantar
+pruebas porque se resolverán mediante roleo, y confirmó que también deben
+retirarse los subsistemas propios de esas funciones.
+
+- Se eliminaron de Nueva y Tradicional los botones, rutas de ejecución, pruebas
+  preparadas, correlación y espera de dados comerciales, cálculo/desglose de CD,
+  defensas CAR/PER del comerciante, reputación y sospecha automáticas, ajustes de
+  comisión por resultados y límites de cantidad/peso para asaltos. Se retiraron
+  las funciones de dominio, tipos, enlaces y estilos que sólo los sostenían.
+- El modelo activo de comerciante tiene seis ajustes: disponibilidad, comprar/
+  vender, permitir botín, comisión, fondos y estado del NPC. El editor y catálogo
+  GM muestran esos ajustes y el inventario; se retiraron las secciones de pruebas,
+  negociación/reputación y acciones delictivas.
+- Se conservaron compras, ventas, carrito combinado, comisión sobre la diferencia,
+  fondos, cantidades, filtros, descripciones, peso previsto, identificación y las
+  verificaciones de transacciones existentes. Botín tiene un botón directo
+  «Recoger objetos», sin el antiguo desplegable de otras interacciones ni saldos
+  comerciales. Su permiso y condición de NPC inconsciente/muerto se mantienen.
+- El antiguo camino de transferencias gratuitas para hurto/asalto se redujo al
+  recorrido de botín. Se eliminó el segundo cálculo de precios por objeto y las
+  ramas de transferencia/inventario que sólo usaban las acciones retiradas.
+  Las tiradas normales de habilidades de la ficha continúan disponibles.
+- Compatibilidad: el lector de contenido acepta campos sociales antiguos y el
+  normalizador/serializador sólo produce los seis ajustes activos. El pequeño
+  campo histórico `character.commerce.suspicionByMerchant` conserva su formato
+  para checksums, exportaciones y persistencia fragmentada; no tiene lectores,
+  cálculos ni actualizaciones de juego. No se migraron campañas ni se tocaron
+  `.localstorage/`, tablas, políticas o RPC. Cambiar ese contenedor histórico
+  alteraba el contrato de fragmentos; se preservó en vez de introducir migraciones.
+- Se actualizó el prototipo canónico offline para quitar los mismos recorridos
+  sintéticos, conservando intercambio combinado y recogida de botín.
+
+Validación: se ejecutó la suite de 193 archivos. Detectó incompatibilidades del
+formato histórico y expectativas de funciones retiradas, que se corrigieron.
+Después pasaron 268 pruebas en 26 de los 27 archivos de revalidación; el archivo
+GM restante tenía una expectativa antigua y sus 18 pruebas pasaron tras actualizarla.
+También pasaron 99 pruebas específicas anteriores, el prototipo offline, TypeScript
+y `git diff --check`. La revalidación incluye los archivos que fallaron en la
+ejecución completa, persistencia de clases, exportación/importación, fragmentos,
+identificación, contenido remoto, transacciones, errores y permisos de botín.
+El build usa `--emptyOutDir=false --manifest`; persiste el aviso de chunks grandes.
+
+Siguiente tarea concreta: recargar «Talespire CharSheet Code» y revisar la pantalla
+reducida de comercio/botín. Verificar una compra/venta combinada y recoger un
+objeto sin identificar. Si se continúa el rediseño, evaluar filas y resumen de
+selección en el mismo prototipo, conservando las reglas y permisos actuales.
+
+### Buscadores: conservar el campo y respetar el foco del usuario · 2026-12-12
+
+El usuario confirmó que todo funciona mucho más rápido tras la entrega anterior,
+pero informó que a veces no puede escribir en los buscadores. No se obtuvo aún
+una pantalla concreta del fallo real. Se reprodujeron y corrigieron estas rutas:
+
+- Con un editor abierto/minimizado, escribir en una lista reconstruía la ficha
+  completa y reemplazaba su buscador. Los cambios locales ahora mantienen el
+  campo nativo conectado también con editores abiertos. Si una tarjeta queda
+  fuera de los resultados, su editor se conserva fuera de las tarjetas con el
+  mismo borrador. Se registra el código de origen para reubicarlo correctamente.
+- Terminar una operación o cerrar un editor después de un guardado pendiente
+  devolvía el foco al botón original aunque el usuario ya estuviera escribiendo.
+  El foco de cortesía sólo se aplica cuando no hay otro control conectado con
+  foco, contemplando campos dentro de Shadow DOM. Las actualizaciones de
+  catálogo conservan foco, texto y selección completa, incluida su dirección.
+- El buscador del catálogo de equipo se reemplazaba por cada tecla. Ahora
+  conserva el mismo campo y actualiza sólo resultados, mensajes y paginación.
+  Al preservar editores en renders de la ficha se restaura únicamente el control
+  que realmente tenía foco, no un campo de un editor oculto.
+
+Validación: tres regresiones reprodujeron el fallo antes del arreglo (campo
+reemplazado, foco robado al cerrar y foco perdido al actualizar contenido).
+Pasaron **148 pruebas en cinco archivos**, y después dos regresiones adicionales
+para editor de tarjeta filtrada y operación de equipo que termina mientras se
+escribe. También se comprueba que filtrar no emita blur del buscador conservado.
+TypeScript, `git diff --check` y build con `--emptyOutDir=false --manifest` pasaron.
+No se cambiaron persistencia, comandos de juego ni datos de `.localstorage/`.
+
+Siguiente tarea concreta: recargar «Talespire CharSheet Code» y comprobar escritura
+continua en Conjuros/Equipo/Acciones y catálogo de equipo, también al terminar
+un guardado con el editor minimizado. Si persiste, identificar el buscador exacto
+y comprobar si pierde foco o si TaleSpire deja de enviarle teclas; los casos
+automatizados verifican DOM/foco, no la captura nativa del teclado del juego.
+
+### Recuentos cruzados, historial y consulta durante el guardado · 2026-12-12
+
+- Cada opción del filtro muestra `disponibles (total)`: el primer número es
+  blanco, sin paréntesis, y aplica la búsqueda y todos los otros criterios,
+  excluyendo por completo la selección del propio criterio. El segundo conserva
+  su estilo y total anterior sin filtrar. También se aplica a Todos, datos sin
+  registrar y valores con cero coincidencias. No se deshabilitan las opciones
+  por tener cero resultados; las entradas con varios valores no se duplican.
+- El cálculo se comparte entre Conjuros, Equipo, Acciones, Rasgos, Monstruos y
+  Comerciantes. Cada lista proporciona el mismo texto de búsqueda que utiliza
+  para sus tarjetas, siempre sobre datos públicos. Sólo se cuentan los editores
+  abiertos; las lecturas de cada faceta se reutilizan y no se ordena para contar.
+  El prototipo canónico conserva el mismo comportamiento, autónomo y sintético.
+- Nueva tiene Deshacer, Rehacer e Historial de esta sesión junto a la cabecera
+  del personaje. `NextSessionHistory` envuelve la aplicación compartida utilizada
+  por controles directos y editores. Registra hasta 30 operaciones confirmadas
+  y 100 líneas de historial, en memoria, sin lecturas adicionales al registrar.
+  Usa `restoreCharacterStates`, conserva las operaciones si falla el guardado,
+  restaura transferencias entre personajes de forma atómica y rechaza revertir
+  sobre cambios posteriores. No ofrece deshacer creación/eliminación de
+  personajes ni estados mezclados con revisiones concurrentes del mismo personaje.
+  Tampoco ofrece revertir parcialmente comercio con NPC, vínculos de miniaturas
+  o iniciativa: esas operaciones tienen efectos fuera del personaje y necesitan
+  un comando reversible que abarque todas sus partes.
+  El historial no persiste al recargar y no incluye tiradas sin cambios guardados.
+- Los editores de Nueva se abren dentro de la ficha, sin bloquear la navegación
+  con un diálogo modal. Incluyen Minimizar/Expandir y estado de operación.
+  Mientras se guarda se puede consultar otra sección/personaje y usar filtros;
+  los campos afectados y las escrituras conflictivas siguen protegidos. Cambiar
+  de vista no cierra el editor ni descarta su borrador, y cerrar no devuelve la
+  selección a otro personaje si el usuario cambió su consulta mientras tanto.
+- El puente de operaciones devuelve el snapshot confirmado por la aplicación.
+  Nueva lo adopta sin una segunda lectura de campaña, descarta resultados más
+  antiguos y conserva el estado de dados recibido después de la respuesta.
+  Cerrar un editor de personaje tampoco vuelve a cargar el catálogo de campaña.
+  No se cambiaron repositorios remotos, tablas, políticas ni el protocolo de
+  confirmación/conflictos: no se presenta como guardado un cambio aún pendiente.
+
+Validación: **219 pruebas en diez archivos** pasaron, incluyendo el prototipo
+offline, integración de las listas, flujo real editor → deshacer → rehacer,
+recursos directos, transferencia atómica, errores de guardado y rechazo de cambios
+posteriores. Una prueba retiene el guardado con una promesa pendiente, navega,
+filtra y cambia de personaje; conserva el mismo editor y comprueba que cerrar
+no agrega ninguna lectura de campaña. Tras los ajustes finales pasaron de nuevo
+117 pruebas de integración/historial y las seis pruebas de historial, incluida
+una regresión adicional para no ofrecer una reversión parcial de comercio.
+TypeScript, `git diff --check` y el build con `--emptyOutDir=false --manifest`
+pasaron. Permanece el aviso de tamaño de chunks ya documentado.
+
+Límites: falta validar tiempos y presentación dentro de TaleSpire. El cambio
+permite consultar mientras espera la confirmación; no habilita escrituras
+simultáneas incompatibles ni demuestra que la latencia real de 4–6 segundos
+haya desaparecido. No se modificaron Toolset ni datos de `.localstorage/`.
+
+Siguiente tarea concreta:
+1. Recargar «Talespire CharSheet Code», comprobar `0 (7)` con filtros cruzados
+   y probar Deshacer/Rehacer después de un cambio guardado.
+2. Durante un guardado lento, minimizar, consultar otra sección y expandir;
+   verificar que el borrador y el resultado se conserven.
+3. Si persiste la demora, medir por separado comando, confirmación remota y
+   render antes de cambiar persistencia o introducir una cola de escrituras.
+
+### Bloqueo del juego después del filtro: eliminado el espejo nativo · 2026-12-12
+
+El usuario confirmó que el bloqueo de seis segundos pasó a ocurrir inmediatamente
+después de actualizar el filtro. La entrega anterior había desplazado el guardado
+300 ms, pero seguía leyendo y reescribiendo el blob global nativo de TaleSpire.
+
+- Se eliminó `talespire-list-preferences.ts`, incluida su cola de escrituras,
+  reintentos y lectura del blob global al iniciar. `main.ts` entrega directamente
+  las preferencias locales de la WebView a las vistas. Aplicar filtros, esperar
+  el guardado diferido y ejecutar `flush` ya no accede al almacenamiento global
+  nativo. El arranque tampoco espera esa lectura.
+- Se utilizan las mismas claves locales por campaña, rol y lista que el adaptador
+  anterior mantenía como respaldo. Las configuraciones ya guardadas localmente
+  siguen disponibles; no se lee ni borra el antiguo blob global. Si sólo existía
+  una copia nativa y se borró el respaldo local, se recuperan los filtros por
+  defecto: se prioriza evitar esas llamadas al juego.
+- Se conserva la persistencia local de consulta, selecciones, direcciones y
+  prioridades al cerrar/reabrir, cambiar personaje y aplicar interfaz. No se
+  cambiaron los comandos de juego ni el almacenamiento de campaña.
+
+Validación: **146 pruebas en siete archivos** pasaron. La regresión de arranque
+ofrece un `getBlob` global que nunca responde y un `setBlob` que falla si se usa:
+la ficha inicia y guarda/restaura filtros sin llamar a ninguno. También se
+verificaron preferencias por rol/campaña/lista, nueva instancia de Nueva,
+filtros, GM y comercio. TypeScript, `git diff --check` y el build con
+`--emptyOutDir=false --manifest` pasaron. La búsqueda de referencias no encuentra
+accesos a `localStorage.global` en el código de ejecución.
+
+Límite: se eliminó la ruta nativa que seguía ejecutándose después del clic; la
+ausencia del bloqueo dentro de TaleSpire requiere confirmación del usuario tras
+recargar. Las mediciones locales por fases de la entrega anterior siguen
+disponibles. No se modificaron Toolset ni `.localstorage/`.
+
+Siguiente tarea concreta:
+1. Recargar «Talespire CharSheet Code», aplicar varios filtros y esperar unos
+   segundos después de cada cambio. Comprobar que el juego continúe respondiendo.
+2. Cerrar/reabrir el symbiote y verificar que se conserven los filtros locales.
+3. Si persiste el bloqueo, obtener las mediciones de la WebView; no volver a
+   introducir almacenamiento nativo para preferencias de presentación.
+
+Las secciones siguientes conservan las entregas anteriores y sus límites.
+
+### Filtros con demora fija y carga innecesaria de editores · 2026-12-12
+
+El usuario informó unos seis segundos por cambio de filtro en Conjuros, Equipo
+y Acciones, también en un personaje con pocas entradas. Esto no quedó explicado
+por el benchmark anterior. Se priorizó el recorrido común de esas interacciones.
+
+- Los filtros de las páginas individuales actualizan sólo el panel de criterios,
+  el control de filtros y la lista. Conservan cabecera, navegación, buscador y
+  hosts de juego; ya no recalculan/reconstruyen la pantalla general en cada clic.
+  Los nodos de las tarjetas se siguen reutilizando. Los campos de conjuros que
+  ya están enlazados no se configuran de nuevo al mover sus tarjetas.
+- Se eliminó el guardado de las cuatro preferencias de listas de cada render.
+  Los cambios se agrupan tras 300 ms de inactividad. Cerrar, aplicar interfaz o
+  cambiar campaña fuerza su guardado con las protecciones existentes; las
+  escrituras locales de listas con un valor idéntico se omiten. Las pruebas para
+  las tres páginas comprueban actualización inmediata sin escritura de
+  preferencias ni carga de campaña dentro del clic, y persistencia al guardar.
+- `NextWorkspace` importa `BrowserApp` y su presentación sólo para operaciones
+  que los necesitan. Abrir los editores específicos de conjuros, acciones,
+  inventario, rasgos o descanso deja de cargar anticipadamente el controlador
+  completo y la vista de creación de personajes: unos **555 KB** menos de JS
+  en ese recorrido, medidos sobre las dependencias estáticas del build. No se
+  eliminaron sus comandos compartidos; siguen disponibles bajo demanda.
+- El manifiesto deja de pedir los extras `icons` y `fonts` de TaleSpire. El
+  código usa sus propios SVG y fuentes de sistema/Georgia y no consume
+  `ts-icon-*` ni `OptimusPrinceps`. Se conserva `colorStyles`.
+- Se guardan hasta veinte mediciones anónimas de filtrado en
+  `window.__talespireFilterTimings`: captura de estado, render, restauración,
+  total síncrono y demora hasta el próximo frame. No contienen personajes,
+  datos de campaña ni telemetría. Los casos lentos dejan un aviso en consola.
+
+Validación: **251 pruebas en 15 archivos** pasaron, incluyendo comandos y dados
+pendientes, preferencias por rol/campaña, filtros, conservación de DOM y foco,
+GM, comercio, aislamiento de estilos y el prototipo offline. El test de build
+comprueba que los editores específicos no importen estáticamente `BrowserApp`
+ni la vista del creador. TypeScript, `git diff --check` y
+`npm run build:v2 -- --emptyOutDir=false --manifest` pasaron. Continúa el aviso
+de chunks grandes.
+
+Límite: **no se reprodujeron ni se midieron los seis segundos dentro de
+TaleSpire**. El puerto local de depuración no respondió. El benchmark sintético
+no sustituye esa medición, y no se atribuye la demora a una causa confirmada.
+No se modificaron Toolset ni `.localstorage/`.
+
+Siguiente tarea concreta:
+1. Recargar el build y repetir los filtros en las tres páginas con pocos y muchos
+   elementos. Comprobar selección múltiple, orden, foco, campos y cierre/reapertura.
+2. Si persisten los seis segundos, habilitar la depuración de symbiotes y obtener
+   `JSON.stringify(window.__talespireFilterTimings)` después de reproducir el
+   problema. Si el trabajo síncrono es corto y el frame demora, perfilar la
+   WebView/puente nativo; si domina render/restauración, perfilar esa fase concreta.
+3. Continuar separando creación/progresión y fallback de equipo del arranque.
+   Esos recursos aún tienen uso y no se deben borrar por su nombre o antigüedad.
+   Los catálogos GM y comerciantes conservan sus recorridos de actualización y
+   necesitan su propia medición si muestran la misma demora.
+
+Las secciones siguientes conservan las mediciones y entregas anteriores.
+
+### Rendimiento: reutilización de DOM, lectura local y preparación de catálogos · 2026-12-12
+
+El usuario autorizó aligerar el symbiote priorizando velocidad. Esta iteración
+atiende el trabajo repetido y parte de la preparación inicial, sin cambiar la
+presentación ni las reglas de juego.
+
+- Acciones, Conjuros y Equipo conservan los nodos de las tarjetas durante la
+  búsqueda y los cambios de filtros. Se insertan referencias pequeñas en el
+  HTML nuevo y se recolocan los mismos elementos, conservando campos y
+  despliegues incluso al ocultar y volver a mostrar una tarjeta. Las operaciones
+  y los datos de juego invalidan tanto HTML como nodos; navegar y cerrar libera
+  las referencias. Durante esos filtros se reutiliza también la proyección del
+  personaje y se evita la restauración cuadrática de campos de inventario.
+- `decodeCampaignEnvelope` reutiliza sólo el último texto validado, hasta cinco
+  millones de caracteres. Guarda el resultado normalizado como texto y devuelve
+  un objeto independiente en cada lectura. Cualquier diferencia en el contenido
+  vuelve a pasar checksum, migración y validación; los fallos no se almacenan.
+  `BlobCampaignRepository` relee siempre el almacenamiento y, si el blob es
+  idéntico, evita también volver a validar su contenedor. Al guardar se mantienen
+  la lectura actual, el control de conflictos y la verificación tras escritura.
+  Reduce lecturas repetidas de repositorios locales que usan este decodificador;
+  no implica una mejora medida de peticiones remotas. La primera lectura conserva
+  todo el trabajo de validación y añade la serialización del resultado reutilizable.
+- Las fuentes de conjuros y sus correcciones se combinan al compilar. La receta
+  original está en `phb-spells-source.ts`; `phb-spells.ts` consume
+  `phb-spells-runtime.json`. Se mantienen los 456 conjuros y todos los alias
+  anteriores. Monstruos utiliza la tabla pequeña de nombres, sin importar otra
+  copia de los textos completos de traducción. Las pruebas comparan todo el
+  catálogo contra la receta y comprueban que las fuentes queden fuera del build.
+- Las plantillas de equipo del creador se vinculan y validan al solicitarlas,
+  una sola vez por entrada. Enumerar sus claves o preparar el catálogo de compra
+  ya no construye las 237 fichas completas. Se mantienen precios, identidades
+  españolas, reglas y referencias de compra.
+
+Mediciones sintéticas reproducibles (mismo equipo, fuera de TaleSpire):
+
+| Trabajo | Antes | Después |
+| --- | ---: | ---: |
+| Filtrar 120 conjuros con 456 referencias de campaña, mediana de 10 búsquedas en Happy DOM | 163 ms | 78–85 ms |
+| Decodificar repetidamente una campaña local de 3,88 MB sin cambios | 137–150 ms | 6–7 ms |
+| JavaScript inicial minificado sin comprimir, antes de elegir interfaz | 3,37 MB | 3,05 MB |
+| JavaScript para abrir Nueva, sin paneles operativos adicionales | 3,72 MB | 3,40 MB |
+
+`npm run benchmark:runtime` reproduce las pruebas de uso con datos sintéticos en
+memoria y guarda `.tmp/runtime-benchmark.json`. No impone umbrales de tiempo en
+la suite normal. El repositorio de blobs con un store sintético tarda 7–8 ms
+en lecturas repetidas; no se midió su latencia nativa ni un antes comparable.
+Las cifras se conservan en `runtime-performance-2026-12-12.json`.
+`npm run build:v2` y `npm run dev:v2` regeneran automáticamente
+el catálogo de conjuros; al editar fuentes durante desarrollo, ejecutar
+`node scripts/update-runtime-spell-catalog.mjs` o reiniciar el servidor.
+
+Validación: **191 archivos y 1776 pruebas V2** pasaron en la ejecución completa.
+Después del ajuste del contenedor de blobs pasaron **11 pruebas en tres archivos**,
+incluidas las regresiones adicionales de escritura fallida y conflicto externo.
+Se comprueban catálogos, alias, equipo canónico, aislamiento de lecturas,
+corrupción, DOM conservado e invalidación. TypeScript, el benchmark reproducible,
+`git diff --check` y el build con `--emptyOutDir=false --manifest` pasan; continúa
+el aviso de chunks grandes. Falta medir en TaleSpire real, incluyendo memoria,
+listas extensas, dos clientes y operaciones con dados pendientes. No se editaron
+Toolset ni `.localstorage/`.
+
+Siguiente tarea concreta:
+1. Recargar y comprobar búsqueda/filtros en listas extensas, desplegar una tarjeta,
+   cambiar niveles/cantidades, ocultarla y volver a mostrarla. Actualizar desde
+   otro cliente y verificar que disponibilidad y controles se reconstruyan.
+2. Perfilar el hilo de la WebView en Ficha, Combate y contenido GM. Medir por
+   separado proyección, reconstrucción del DOM, sincronización y red; las cifras
+   de Happy DOM no incluyen layout/pintado ni el coste real de TaleSpire.
+3. Separar las dependencias de creación/progresión del arranque y diferir los
+   catálogos grandes que sigan entrando por imports de reglas. El fallback de
+   equipo aún está incluido en el JavaScript inicial; esta entrega difiere su
+   preparación, no la descarga. Mantener paridad de reglas y el test del build.
+
+Las secciones siguientes conservan las entregas anteriores del mismo día.
+
+### Aprender conjuros y respuesta de los filtros en Nueva · 2026-12-12
+
+Se atendieron los dos problemas señalados por el usuario: faltaba un acceso
+claro al aprendizaje fuera de la progresión y filtrar repetía trabajo costoso.
+
+- Conjuros ofrece **Aprender conjuros**, que abre directamente el catálogo de
+  aprendizaje, sin anteponer ajustes de lanzamiento ni la lista de conocidos.
+  Para personajes con libro de mago presenta los conjuros de su nivel que no
+  están en el libro, origen (texto ajeno, notación propia o pergamino), coste
+  de materiales y horas con la reducción de escuela del motor existente.
+  Utiliza `CampaignApplication.wizardAction` con `kind: copy`: descuenta moneda,
+  registra la copia, exige la prueba del pergamino y el libro disponible, y
+  conserva la lista preparada. Después se prepara desde el acceso ya existente.
+  Otros personajes conservan el alta manual mediante el comando compartido.
+- El editor de magia del mago también usa copia al libro al añadir, para evitar
+  crear un conocido manual separado de su libro. Los perfiles pendientes se
+  guardan o conservan con sus validaciones y conflictos antes de copiar. Un
+  fallo de persistencia conserva selección y comprobación para reintentar.
+- Los filtros compartidos construyen sólo el editor de criterio abierto; al
+  cerrar el panel conservan su anclaje accesible sin crear opciones ocultas.
+  Búsqueda y selección descartan entradas antes de calcular sus criterios;
+  ordenar evalúa los criterios posteriores sólo si hay empate, una vez por
+  entrada. La información personal del conjuro se reutiliza dentro de la pasada.
+- Acciones, Conjuros y Equipo reutilizan el HTML de tarjetas durante cambios
+  exclusivamente de filtros. Una actualización de juego, navegación u operación
+  invalida esa caché; se comprueba expresamente que gastar espacios retire los
+  controles que ya no se pueden usar. Se conservan foco, selección, despliegues
+  y campos visibles durante la búsqueda y los cambios de criterio.
+- El prototipo canónico refleja el acceso y una copia sintética con materiales
+  y comprobación de pergamino. Los helpers locales de filtros se regeneraron
+  desde la fuente compartida; sigue offline, con el sprite de SVG existente.
+
+Validación: **198 pruebas en 11 archivos** verificadas, con repetición de los
+tres archivos afectados por los ajustes finales. Incluyen aprendizaje/copia/preparación, fallos y reintentos,
+invalidez por libro ausente, aprendizaje manual, caché e invalidación por datos
+remotos, filtros con 400 entradas, preferencias, arrastre, prototipo, monstruos,
+comerciantes, rasgos, equipo y ejecución. TypeScript y build con
+`--emptyOutDir=false` pasan; continúa el aviso conocido de chunks grandes.
+No se modificaron Toolset ni `.localstorage/`. El host de navegador no está
+disponible: quedan pendientes revisión visual y medición de latencia real en
+TaleSpire, además de las comprobaciones con dos clientes.
+
+Siguiente tarea concreta:
+1. Recargar el symbiote y probar Conjuros → Aprender conjuros con un mago:
+   copiar texto ajeno y un pergamino, comprobar monedas/historial, preparar y
+   lanzar; revisar también fondos insuficientes, reducción de escuela y libro
+   ausente, a 320/440/640 px y en ambos temas.
+2. Medir búsqueda y cambios de criterio en listas extensas reales; combinar
+   filtros, ordenar y limpiar. Confirmar que una actualización remota de espacios,
+   inventario o preparación actualice disponibilidad y tarjetas sin perder foco.
+3. Si queda demora, perfilar por separado proyección pública, reconstrucción del
+   DOM y consulta del GM antes de introducir paginación o más cachés. Mantener
+   comandos compartidos y la invalidación por datos de juego en las regresiones.
+
+Las secciones siguientes conservan el historial anterior.
+
+### Monstruos alineado con Conjuros y Objetos del jugador · 2026-11-29
+
+Se revisó la entrega anterior contra las vistas reales del jugador. Monstruos
+ya no presenta el buscador, los filtros agrupados y las tarjetas heredadas:
+utiliza los componentes compartidos de listas de Nueva.
+
+- Buscador y botón Filtros en una sola fila. Criterios con selección múltiple,
+  Todos/Ninguno y estado parcial, cantidades por opción, dirección independiente
+  y prioridad por arrastre, tacto, teclado o controles de Antes/Después. Nombre
+  desempata y los datos sin registrar quedan al final. Incluye favoritos, VD,
+  tipo, tamaño, alineamiento, CA, PG, magia, defensas, origen y etiquetas.
+- Preferencias con `runtime.listPreferences`, igual que el jugador: por perfil,
+  rol y campaña. Se conservan consulta, despliegue de filtros, selecciones,
+  direcciones y prioridades. Migra las preferencias de la entrega anterior
+  cuando todavía no existe una configuración nueva; respeta los VD fraccionarios.
+- Estilos de criterios y tarjetas extraídos a dos hojas compartidas; Conjuros,
+  Objetos y Monstruos consumen las mismas reglas. Paleta Nueva heredada, foco
+  visible, controles táctiles y adaptación al ancho del contenedor.
+- El nombre despliega directamente la ficha. La tarjeta concentra tipo/tamaño,
+  VD/CA/PG/velocidad y magia por iconos, favorito/edición directos y menú para
+  clonar/eliminar. Elimina el encabezado redundante de catálogo y el segundo
+  acceso «Ficha». Rasgos, Acciones, Pruebas, Magia y Defensas se consultan por
+  pestañas, conservadas por criatura y campaña.
+- Se construye sólo el contenido de la ficha abierta y su pestaña seleccionada.
+  Los editores de criterio se construyen sólo cuando se abren. Los controles de
+  tirada se obtienen sin generar una segunda ficha completa. El buscador conserva
+  foco y selección del cursor; las actualizaciones conservan despliegues, modos,
+  niveles de magia, borradores y las protecciones de dados pendientes existentes.
+- Arrastre y cierre de filtros compartidos corregidos para hosts Shadow DOM:
+  los clics internos no cierran el editor y el tacto consulta su superficie local.
+- Prototipo canónico actualizado en el mismo HTML, con criterios compartidos,
+  tarjetas compactas, pestañas y operaciones sintéticas. El script de actualización
+  lee ahora la hoja compartida de filtros y sigue generando un HTML offline.
+
+Validación: **203 pruebas en 11 archivos**, todas pasaron. Incluye 9 de Monstruos,
+6 de arrastre y 45 del prototipo, además de preferencias, filtros, jugador,
+combate GM, workspace y aislamiento de estilos. Comprueban orden numérico,
+selección múltiple, ausencia de escrituras de campaña al filtrar, persistencia
+mediante el adaptador proporcionado, carga de contenido al abrir, foco del
+buscador y operaciones existentes. TypeScript, `git diff --check` y
+`npm run build:v2 -- --emptyOutDir=false` pasaron. Permanece el aviso conocido
+de chunks grandes. La revisión visual y táctil real dentro de TaleSpire sigue
+pendiente; no se validó con dos clientes reales.
+
+Siguiente tarea concreta:
+1. Revisar Monstruos con catálogo extenso a 320/440/640 px y ambos temas;
+   comprobar distribución de iconos, pestañas, menús, filtros y editor.
+2. Reordenar y combinar criterios por ratón, tacto y teclado dentro de TaleSpire;
+   reiniciar el symbiote y comprobar las preferencias del mismo perfil/campaña.
+3. Editar mientras se actualiza la cola desde otro cliente; navegar con dados
+   pendientes, resolver/retirar y aplicar interfaz. Continuar después con las
+   otras vistas GM pendientes manteniendo los componentes compartidos.
+
+Las secciones siguientes describen entregas previas; este bloque es el estado
+vigente para Monstruos.
+
+### GM: Monstruos como sección independiente en Nueva · 2026-11-29
+
+Monstruos tiene una entrada propia en la navegación principal de Nueva. Se monta
+directamente en la página y sale del submenú Contenido de Nueva, que comienza en
+Conjuros. Tradicional conserva sus accesos y presentación. No cambian las
+predeterminadas ni las elecciones locales de interfaz por rol.
+
+- Catálogo compacto con búsqueda, favoritos, filtros agrupados y orden por
+  nombre, VD o PG. Se conservan localmente búsqueda, filtros, favoritos, orden
+  y preferencia de descripciones entre sesiones; no se escriben en campaña.
+- Cada entrada muestra identidad, tipo/VD, origen, etiquetas y CA/PG/velocidad/
+  tamaño por iconos. Ficha despliega pruebas y salvaciones, pasivas, sentidos,
+  idiomas, rasgos, acciones, reacciones, legendarias, magia y defensas.
+  Reutiliza los presentadores de criaturas: SVG oficiales, tooltips, CD con
+  tipo de salvación y colores semánticos del daño. Conserva modo de tirada,
+  nivel superior de conjuro y despliegues durante actualizaciones.
+- Crear, editar, clonar, favoritos y eliminación confirmada siguen usando los
+  comandos de catálogo de `GmApp`. El editor conserva todos los campos,
+  secciones plegables, validación, borradores y recuperación ante fallos.
+  El presentador opcional no duplica lógica de guardado ni el controlador GM.
+  Cambiar de sección con un borrador abierto conserva el editor y explica
+  que hay que guardarlo o descartarlo. Los tooltips se limitan a su host y se
+  liberan al alternar presentadores, sin referencias duplicadas.
+- Usa la paleta heredada de Nueva en el host compartido con Combate. Los
+  campos del editor y sus paneles usan superficies neutras; se adaptan por
+  ancho del contenedor y mantienen áreas táctiles y foco de teclado.
+- Las tiradas genéricas de criaturas se correlacionan y bloquean aplicar
+  interfaz hasta resultado o retirada de la bandeja. Navegar conserva el
+  controlador, la suscripción nativa y los dados pendientes.
+- El HTML canónico offline incluye Monstruos independiente, consulta de ficha,
+  indicadores de salvación/daño y edición sintética; reutiliza el sprite actual.
+
+Validación: **198 pruebas en 9 archivos**, incluidas **7 nuevas de Monstruos** y
+una nueva del prototipo (44 casos en ese archivo). Cubren comandos compartidos,
+persistencia, errores y borradores, fórmulas de magia, dados nativos pendientes,
+una sola instancia GM y regresiones de combate/interfaz/workspace/mascotas. TypeScript,
+`git diff --check` y build con `--emptyOutDir=false` pasaron. Continúa el aviso
+conocido de chunks grandes. Pendiente revisión visual y uso real en TaleSpire;
+las pruebas de DOM no sustituyen esa comprobación.
+
+Siguiente tarea concreta:
+1. Revisar Monstruos en TaleSpire a 320/440/640 px, claro y oscuro; comprobar
+   filtros desplegables, tooltips, editor, matriz de defensas y listas extensas.
+2. Crear/clonar una criatura con rasgos y magia, guardar y recargar; comprobar
+   preferencias, edición desde Combate y actualización de perfiles asociados.
+3. Con dos clientes, actualizar combate mientras hay un borrador; resolver y
+   retirar dados tras navegar. Aplicar interfaz debe esperar guardado/descarte
+   y resultado/retirada. Continuar después con las vistas GM aún sin migrar.
+
+Las secciones siguientes conservan el historial de iteraciones anteriores.
+
+### Colores de Combate GM alineados con Nueva · 2026-11-29
+
+El usuario pidió usar la paleta de Nueva. El host aislado de GM redefinía los
+tokens de fondos/textos con la paleta verde de Tradicional, y el presentador
+copiaba el acento inline de esa vista. Ahora el host hereda fondos, textos,
+bordes y acentos de la interfaz Nueva que lo contiene; el combate deja de copiar
+el estilo de `.gm-shell`. La herencia prevalece sobre los tokens antiguos también
+en claro, sin duplicar valores de paleta. Los colores funcionales de PG, daño y
+características conservan sus reglas compartidas. El prototipo ya utilizaba la
+paleta gris de Nueva y no necesitó cambios.
+
+Validación: las pruebas de combate Nueva, build de interfaces y estado visual
+GM pasaron **15/15** en tres archivos; TypeScript y el build con
+`--emptyOutDir=false` pasaron. Permanece el aviso conocido de chunks grandes.
+La revisión visual real de ambos temas continúa pendiente; próximos pasos de
+Combate GM al final. No se modificaron comandos ni preferencias guardadas.
+
+### GM: combate operativo integrado en Nueva · 2026-11-29
+
+El usuario pidió comenzar la adaptación de GM por Combate, manteniendo la
+funcionalidad actual y aplicando iconos, jerarquía y distribución compacta.
+
+- Combate ya monta el controlador GM en la página principal de Nueva; se eliminó
+  el paso por el botón de abrir otro panel. Muestra turno activo, ronda, cantidad
+  de participantes y conexión. La cabecera del personaje queda en Personajes
+  para no confundir su identidad con la del combatiente consultado. La variante
+  de consulta sin adaptadores conserva su comportamiento anterior.
+- Cada tarjeta muestra posición nativa, nombre, CA e iniciativa directa, barra
+  de PG/temporales, iconos de estados y datos tácticos. La recomendación de
+  posición por iniciativa se conserva; consultar o tirar no mueve la cola ni
+  cambia el turno de TaleSpire. Actualizar e ir al turno están a mano; limpiar
+  iniciativas e historial se agrupan en opciones.
+- Al desplegar un participante aparecen Estado, Pruebas, Acciones, Magia y
+  Gestión según sus capacidades. PG de criaturas abre Estado y enfoca cantidad;
+  daño, curación, temporales, condiciones y asociación usan los comandos
+  existentes. PG y condiciones de personajes siguen gestionándose en su ficha.
+- Pruebas/salvaciones y tarjetas de acciones/magia reutilizan los presentadores
+  de mascotas y los motores comunes, con icono/modificador, reglas desplegables,
+  CD y colores de daño. El lanzamiento a nivel superior mantiene perfil,
+  combatiente y elección. Modos y publicación de resultados conservan sus
+  controles compartidos y sus advertencias; no se automatizan costes de magia.
+- `GmCombatPresentation` es opcional en `GmApp`; Tradicional conserva su diseño.
+  El workspace de Nueva reutiliza una sola instancia GM, moviendo el mismo host
+  entre Combate y los paneles de contenido/herramientas. Evita duplicar listeners
+  de iniciativa, polling, resolución de dados y restauración de miniaturas.
+  La carga se comparte, descarta anclajes obsoletos y libera suscripciones al cerrar.
+- Se conservan pestaña, despliegues y campos por combatiente, con claves de
+  campaña. Los nombres e iniciativas sin guardar bloquean aplicar interfaz;
+  pueden guardarse en Gestión o descartarse explícitamente desde opciones sin
+  modificar el combate. Se conserva el aviso incluso si sale de la cola su
+  destinatario. Los resultados nativos pendientes mantienen su controlador al
+  navegar; limpiar iniciativas invalida el resultado tardío por época.
+- El prototipo canónico se actualizó en el mismo HTML: controles dentro de la
+  tarjeta seleccionada, estado del turno, iniciativa sintética, iconos y pestañas.
+  Sigue offline con los SVG existentes y no altera la cola real.
+
+Validación: **249 pruebas en 14 archivos**, todas pasaron. Incluyen **8 pruebas
+nuevas** de combate operativo y **2 nuevas** del prototipo (43 casos en ese
+archivo), combate nativo, concurrencia/identidad, workspace, mascotas, rasgos,
+comerciantes y separación de estilos. Se actualizó la regresión GM de
+`next-live.test.ts` al montaje directo; el escenario GM de rasgos selecciona su
+personaje desde Personajes. La espera del primer uso de recurso permite hasta
+10 segundos para la carga bajo demanda, igual que otros paneles; no se cambió
+la configuración permanente de Vitest. El presentador y estilos de combate GM
+se cargan sólo al necesitarlos. TypeScript, `git diff --check` y
+`npm run build:v2 -- --emptyOutDir=false` pasaron; permanece el aviso conocido
+de chunks grandes. La revisión visual sigue pendiente: el host del navegador
+está indisponible. No se comprobó esta entrega con dos clientes reales. No se
+editaron Toolset, `.localstorage/`, base de datos ni preferencias por rol.
+
+Siguiente tarea: validar el combate integrado en TaleSpire a varios anchos/temas,
+con personajes, criaturas, mascotas y miniaturas sin asociar; comprobar el único
+controlador al navegar y las protecciones de borradores/dados. Pasos al final.
+La administración de contenido y los editores GM conservan sus vistas actuales.
+
+### Comerciantes: interfaz compacta de intercambio en Nueva · 2026-11-29
+
+El usuario pidió una interfaz de comerciantes con los lineamientos aplicados a
+las demás vistas. Se implementó en el panel de comercio accesible desde Más y
+Equipo, también al abrir la ficha de un personaje desde el GM en Nueva.
+
+- `NextMerchants` organiza la lista de tiendas y el intercambio con selector de
+  comerciante, estado del NPC, comisión visible, Comprar/Vender, saldos previstos,
+  tarjetas compactas y revisión del carrito. El panel abre enfocado en comercio,
+  sin el selector heredado de secciones ni la gestión general del personaje.
+- Los objetos muestran icono, nombre, existencias, valor base y cantidades; la
+  regla completa y capacidades quedan desplegables. Reutiliza las vistas públicas
+  de inventario, descripciones y contratos de controles del controlador compartido.
+  Los datos de objetos sin identificar no entran en tarjetas, búsquedas ni filtros.
+- Búsqueda, filtros combinables y prioridades arrastrables/de teclado usan los
+  helpers comunes. Se guardan mediante el adaptador de preferencias local por
+  rol, campaña, comerciante y lista de compra/venta. Los filtros propios de equipo
+  no restringen silenciosamente el inventario del comerciante.
+- Compra y venta mantienen sus selecciones simultáneamente, incluso al filtrar
+  o cerrar/reabrir el panel en la sesión. La revisión conserva la comisión sobre
+  la diferencia, fondos de ambos lados y peso previsto del motor existente. Se
+  permite revisar un carrito sin fondos, con confirmación deshabilitada y motivo.
+- Trato/pruebas y otras interacciones se despliegan bajo demanda. Persuadir,
+  intimidar, hurtar, asaltar, implantar y saquear conservan sus reglas y permisos.
+  Las tiradas preparadas muestran modos e inspiración compartidos, con iconos de
+  bloqueo; la dificultad y sus componentes permanecen consultables.
+- `MerchantPresentation` permite a `BrowserApp` conservar comandos y enlaces de
+  juego, mientras Nueva reorganiza la presentación. Tradicional conserva su
+  disposición. Se bloquearon envíos repetidos y cambios de interfaz con carritos,
+  intentos preparados o dados pendientes; cerrar normalmente el panel conserva
+  el carrito. La correlación permite retirar un dado nativo; resultados duplicados
+  no ejecutan otra vez la resolución en curso. Se mantienen los costes y las
+  transacciones compartidas existentes.
+- Se conservan despliegues, foco y cantidades al actualizar stock; las selecciones
+  se limitan a existencias actuales. La revisión recibe foco al abrir y lo devuelve
+  al control de origen al cerrar. Los listeners, arrastre y tooltips se liberan.
+- El prototipo canónico refleja el flujo compacto con filtros, carrito combinado,
+  comisión, fondos insuficientes y estados del comerciante, siempre sintéticos y
+  offline. No se añadieron nombres al sprite de iconos.
+
+Validación: **227 pruebas en 10 archivos** pasaron, incluidas **9 nuevas** de
+comercio real en Nueva y **2 nuevas** en el prototipo (**41/41** en ese archivo).
+Se verificaron intercambio, fallos/repetición de guardado, stock remoto, privacidad,
+preferencias tras reiniciar, modos de dado, retirada/resultado nativo y saqueo.
+TypeScript pasó; el build usa `npm run build:v2 -- --emptyOutDir=false` y mantiene
+el aviso conocido de chunks grandes. No se editaron Toolset, `.localstorage/`,
+base de datos ni políticas de interfaz por rol. No hubo revisión visual: el host
+del navegador está indisponible. No se probó con dos clientes reales de TaleSpire.
+
+Siguiente tarea concreta: revisar el comercio a 320/440/640 px en ambos temas,
+con stock y saldos actualizados desde otro cliente, y comprobar teclado, tooltips,
+carrito combinado, dados nativos y guardado remoto. Los pasos están al final.
+La administración de comerciantes del GM sigue usando su editor de contenido
+existente; su próxima revisión debe conservar borradores, NPC asociado e inventario.
 
 ### Ficha de mascota compacta y coherente con la ficha principal · 2026-11-28
 
@@ -2480,6 +3164,49 @@ La página `.tmp/ui-redesign-preview.html` es una fixture local descartable con
 datos ficticios para la revisión visual; está fuera del build y de Git.
 
 ## Siguiente tarea concreta
+
+Verificar Combate GM integrado del 2026-11-29:
+
+1. Elegir Nueva explícitamente para GM y abrir Combate. Revisar a 320/440/640 px,
+   temas claro/oscuro y puntero táctil, con nombres largos, temporales, varios
+   estados, lanzadores y miniaturas sin asociar. Tradicional sigue predeterminada.
+2. Desde TaleSpire agregar/quitar participantes y cambiar turno/orden; comprobar
+   ronda, posición y recomendaciones. Consultar, desplegar y tirar iniciativa
+   desde las tarjetas no deben modificar el orden nativo.
+3. Aplicar PG/temporales/condiciones a criaturas y mascotas; actualizar un
+   personaje desde su ficha y comprobar la lectura GM. Asociar y cambiar una
+   criatura/personaje sin crear duplicados ni reasignar otra identidad.
+4. Probar pruebas, salvaciones, acciones, reacciones y magia con modo/publicación
+   y niveles superiores. Comprobar nombre del actor, CD, colores y reglas completas.
+   Dejar iniciativa pendiente, navegar, resolver/retirar, y limpiar antes de un
+   resultado tardío para verificar la época original.
+5. Escribir nombres/iniciativas sin guardar, cambiar cola desde otro cliente y
+   navegar a Personajes/Contenido. Conservar los campos; guardar o descartar
+   explícitamente antes de aplicar interfaz. Quitar al actor con un borrador y
+   comprobar el aviso y descarte local. Revisar foco y pestañas con teclado.
+6. Abrir Contenido/Herramientas y volver a Combate: una sola suscripción/polling
+   GM, con borradores de editor conservados. Cerrar durante una carga pendiente
+   y comprobar limpieza. Continuar luego la revisión de Personajes del GM y los
+   controles de contenido con los mismos criterios.
+
+Verificar la interfaz de comerciantes del 2026-11-29:
+
+1. Abrir Nueva → Más o Equipo → Comerciantes, también desde Personajes del GM.
+   Revisar tiendas sin NPC, sin stock y con nombres/reglas largos a 320/440/640 px,
+   ambos temas. Comprobar menús, foco de revisión y tooltips sin recortes.
+2. Seleccionar compras y ventas, filtrar, reordenar prioridades y cambiar de lista.
+   Cerrar/reabrir el panel; reiniciar el symbiote para comprobar preferencias.
+   Confirmar valor base, comisión sobre la diferencia, saldos y peso previstos.
+3. Modificar stock, precios o fondos desde otro cliente y revisar la validación
+   antes de confirmar. Forzar un fallo de guardado y verificar carrito conservado.
+   Comprobar una sola transacción al pulsar varias veces y privacidad de objetos.
+4. Revisar negociación, intimidación, hurto, asalto, implantación y saqueo según
+   permisos/estado del NPC. Preparar dificultad, usar modos temporales/fijados e
+   inspiración; dejar un dado pendiente, resolverlo o retirarlo. Aplicar interfaz
+   debe esperar el dado y exigir completar/cancelar preparaciones o vaciar carrito.
+5. Retomar la administración del GM dentro de Contenido → Comerciantes sin perder
+   borradores, NPC asociado, inventario ni opciones existentes. Continuar además
+   las verificaciones pendientes de mascotas y de los demás flujos migrados.
 
 Verificar la ficha compacta y la entrega de mascotas del 2026-11-28:
 

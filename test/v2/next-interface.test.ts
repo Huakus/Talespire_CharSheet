@@ -56,7 +56,13 @@ function checkFacetValues(root:HTMLElement,scope:string,id:string,values:string[
 }
 function selectFacet(root:HTMLElement,scope:string,id:string,value:string){checkFacetValues(root,scope,id,value==='all'?null:[value]);}
 const facetInput=(root:HTMLElement,scope:string,id:string,value:string)=>root.querySelector<HTMLInputElement>(`input[data-next-list="${scope}"][data-filter-id="${id}"][data-filter-command="${value==='all'?'check-all':'check'}"]${value==='all'?'':`[value="${value}"]`}`)!;
-const facetOption=(root:HTMLElement,scope:string,id:string,value:string)=>facetInput(root,scope,id,value).closest('label')!;
+const facetOption=(root:HTMLElement,scope:string,id:string,value:string)=>{
+  const toggle=root.querySelector<HTMLButtonElement>(`[data-next-list="${scope}"][data-filter-command="toggle"]`)!;
+  if(toggle.getAttribute('aria-expanded')==='false')toggle.click();
+  const chip=root.querySelector<HTMLButtonElement>(`.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)!;
+  if(chip.getAttribute('aria-expanded')!=='true')chip.click();
+  return facetInput(root,scope,id,value).closest('label')!;
+};
 function filterCommand(root:HTMLElement, scope:string, command:string, id='') {
   if(id&&['up','down','direction'].includes(command)){const chip=root.querySelector<HTMLButtonElement>(`.nf-chip[data-next-list="${scope}"][data-filter-id="${id}"]`)!;if(chip.getAttribute('aria-expanded')!=='true')chip.click();}
   const button=root.querySelector<HTMLButtonElement>(`button[data-next-list="${scope}"][data-filter-command="${command}"][data-filter-id="${id}"]`)!;
@@ -162,6 +168,7 @@ describe("read-only next interface", () => {
     expect(root.querySelector('.na-actions')).toBeTruthy();
     root.querySelector<HTMLButtonElement>('[data-next-section="equipment"]')!.click();
     expect(panel().querySelector('.nf-editor:not([hidden])')).toBeNull();
+    filterCommand(root,'equipment','edit','identified');
     expect(panel().querySelector<HTMLInputElement>('input[data-filter-id="identified"][data-filter-command="check"][value="false"]')!.checked).toBe(true);
     expect(save).not.toHaveBeenCalled();
   });
@@ -204,7 +211,7 @@ describe("read-only next interface", () => {
     expect(root.querySelector<HTMLElement>('#filters-spells')!.hidden).toBe(false);
     expect(document.activeElement?.getAttribute('data-filter-id')).toBe('availability');
     expect(root.querySelector('#filters-spells .nf-criteria')!.children[1]!.getAttribute('data-filter-row')).toBe('damage');
-    expect(root.querySelector('[data-next-list="spells"][data-filter-command="direction"][data-filter-id="damage"]')!.textContent).toContain('Descendente');
+    expect(root.querySelector('.nf-chip[data-next-list="spells"][data-filter-id="damage"]')!.getAttribute('aria-label')).toContain('descendente');
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     expect(root.querySelector<HTMLElement>('#filters-spells')!.hidden).toBe(false);
     expect(document.activeElement?.getAttribute('data-filter-id')).toBe('availability');
@@ -235,7 +242,7 @@ describe("read-only next interface", () => {
     root.querySelector<HTMLButtonElement>('[data-next-section="turn"]')!.click();
     expect(root.querySelector<HTMLElement>('#filters-actions')!.hidden).toBe(false);
     expect(root.querySelector('#filters-actions .nf-criteria')!.firstElementChild!.getAttribute('data-filter-row')).toBe('activation');
-    expect(root.querySelector('[data-next-list="actions"][data-filter-command="direction"][data-filter-id="activation"]')!.textContent).toContain('Descendente');
+    expect(root.querySelector('.nf-chip[data-next-list="actions"][data-filter-id="activation"]')!.getAttribute('aria-label')).toContain('descendente');
     expect(save).not.toHaveBeenCalled();expect(JSON.stringify(snapshot)).toBe(before);
   });
   it('filters public equipment, shows carried weight and charges, and preserves live reading without campaign writes', async () => {
@@ -264,8 +271,8 @@ describe("read-only next interface", () => {
     const unknown=section().querySelector('[data-equipment-kind="unknown"]')!;
     expect(unknown.textContent).toContain(unidentifiedItemName('Nombre secreto'));
     expect(unknown.querySelector('.ne-charges,.ne-tag.equipped,.ne-tag.attuned')).toBeNull();
-    expect(facetOption(root,'equipment','kind','magic').textContent).toBe('Mágico (1)');
-    expect(facetOption(root,'equipment','equipped','true').textContent).toBe('Equipado (2)');
+    expect(facetOption(root,'equipment','kind','magic').textContent).toBe('Mágico 1 (1)');
+    expect(facetOption(root,'equipment','equipped','true').textContent).toBe('Equipado 2 (2)');
     const meter=section().querySelector('[role="meter"]')!;
     expect(meter.getAttribute('aria-valuetext')).toBe('20,1 de 15 lb · Sobrecarga');
     expect(meter.getAttribute('aria-valuenow')).toBe('15');
@@ -273,6 +280,8 @@ describe("read-only next interface", () => {
     expect(section().querySelector('.ne-wallet [aria-label="Oro: 3"]')).toBeTruthy();
     choose('weapon');
     expect(section().querySelectorAll('.ne-card')).toHaveLength(1);
+    expect(facetOption(root,'equipment','equipped','true').textContent).toBe('Equipado 1 (2)');
+    expect(facetOption(root,'equipment','equipped','false').textContent).toBe('Guardado 0 (2)');
     expect(section().querySelector('.ne-quantity')!.textContent).toBe('×2');
     expect(section().querySelector('.ne-name-line strong')!.textContent).toBe('<Bastón>');
     expect(section().querySelector('bastón')).toBeNull();
@@ -325,7 +334,7 @@ describe("read-only next interface", () => {
     const search=(value:string)=>{const input=section().querySelector<HTMLInputElement>('[data-next-spell-query]')!;input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
     expect(section().querySelectorAll('.nc-card')).toHaveLength(5);
     expect(section().innerHTML).not.toContain('Conjuro secreto');
-    expect(facetOption(root,'spells','level','1').textContent).toBe('Nivel 1 (2)');
+    expect(facetOption(root,'spells','level','1').textContent).toBe('Nivel 1 2 (2)');
     expect(facetOption(root,'spells','level','9')).toBeTruthy();
     expect(section().querySelector('[aria-label="Espacios de nivel 1"]')!.getAttribute('aria-valuenow')).toBe('3');
     expect(section().querySelector('.nc-pool.exhausted')!.textContent).toContain('0/1');
@@ -387,8 +396,8 @@ describe("read-only next interface", () => {
     const choose=(filter:string)=>selectFacet(root,'actions','category',filter);
     expect(root.querySelectorAll('[aria-label="Acciones"] .na-card')).toHaveLength(3);
     expect(root.querySelector('.na-action-card > .na-card-meta .na-facts')).toBeTruthy();
-    expect(facetOption(root,'actions','category','all').textContent).toBe('Todos (3)');
-    expect(facetOption(root,'actions','category','attack').textContent).toBe('Ataques (1)');
+    expect(facetOption(root,'actions','category','all').textContent).toBe('Todos 3 (3)');
+    expect(facetOption(root,'actions','category','attack').textContent).toBe('Ataques 1 (1)');
     expect(root.querySelector('.na-heading')!.textContent).toContain('Consulta');
     expect(root.querySelector('.na-card .na-name strong')!.textContent).toBe('<Bastón largo>');
     expect(root.querySelector('bastón')).toBeNull();

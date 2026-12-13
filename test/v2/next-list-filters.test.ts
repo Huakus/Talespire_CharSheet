@@ -1,5 +1,36 @@
-import {expect, it} from 'vitest';
-import {booleanFacet, setListFilterSelection, defaultListFilters, filterAndSort, textFacet, timeFacet, updateListFilters, type ListFacet} from '../../src/ui/next/next-list-filters';
+// @vitest-environment happy-dom
+import {expect, it, vi} from 'vitest';
+import {booleanFacet, setListFilterSelection, defaultListFilters, filterAndSort, listFilterPanel, textFacet, timeFacet, updateListFilters, type ListFacet} from '../../src/ui/next/next-list-filters';
+
+it('does no facet work for closed panels and builds only the open criterion options',()=>{
+  const entries=Array.from({length:400},(_,i)=>({name:`Conjuro ${i}`}));
+  const first=vi.fn(entry=>textFacet(entry.name)),second=vi.fn(()=>textFacet('Otro'));
+  const facets:ListFacet<typeof entries[number]>[]=[{id:'first',label:'Primero',values:first},{id:'second',label:'Segundo',values:second}];
+  const filters=defaultListFilters(facets);
+  expect(listFilterPanel('spells','conjuros',entries,facets,filters)).not.toContain('type="checkbox"');
+  expect(first).not.toHaveBeenCalled();expect(second).not.toHaveBeenCalled();
+  filters.open=true;
+  expect(listFilterPanel('spells','conjuros',entries,facets,filters)).not.toContain('type="checkbox"');
+  expect(first).not.toHaveBeenCalled();expect(second).not.toHaveBeenCalled();
+  filters.editing='first';
+  const html=listFilterPanel('spells','conjuros',entries,facets,filters);
+  expect(html).toContain('filter-editor-spells-first');expect(html).not.toContain('id="filter-editor-spells-second"');
+  expect(first).toHaveBeenCalledTimes(400);expect(second).not.toHaveBeenCalled();
+});
+
+it('skips excluded entries and unused sort ties, memoizing needed facets for selection and sorting',()=>{
+  const entries=Array.from({length:400},(_,i)=>({name:`Conjuro ${i}`,level:i}));
+  const first=vi.fn(entry=>[{key:String(entry.level),label:String(entry.level),rank:entry.level}]),expensive=vi.fn(()=>textFacet('Estado'));
+  const facets:ListFacet<typeof entries[number]>[]=[{id:'level',label:'Nivel',values:first},{id:'expensive',label:'Estado',values:expensive}];
+  const filters=defaultListFilters(facets),search=vi.fn(entry=>entry.name);
+  expect(filterAndSort(entries,facets,filters,search)).toEqual(entries);
+  expect(search).not.toHaveBeenCalled();expect(expensive).not.toHaveBeenCalled();expect(first).toHaveBeenCalledTimes(400);
+  first.mockClear();filters.query='ausente';
+  expect(filterAndSort(entries,facets,filters,search)).toEqual([]);expect(first).not.toHaveBeenCalled();
+  filters.query='';filters.criteria[0]!.values=['1','2'];
+  expect(filterAndSort(entries,facets,filters,search)).toEqual(entries.slice(1,3));
+  expect(first).toHaveBeenCalledTimes(400);expect(expensive).not.toHaveBeenCalled();
+});
 
 it('unions checked options, intersects different criteria and excludes everything when no option is checked',()=>{
   const entries=[{name:'A',kind:'Arma',equipped:true},{name:'B',kind:'Mágico',equipped:false},{name:'C',kind:'Consumible',equipped:true}];
@@ -77,4 +108,57 @@ it('combines criteria with AND and matches any registered value of a multi-value
   expect(filterAndSort(entries,facets,filters,entry=>entry.name).map(entry=>entry.name)).toEqual(['Lanza']);
   setListFilterSelection(filters,'equipped','true',false,['true','false']);setListFilterSelection(filters,'equipped','false',true,['true','false']);
   expect(filterAndSort(entries,facets,filters,entry=>entry.name)).toEqual([]);
+});
+
+
+it('shows contextual counts ignoring its own selection, while preserving unfiltered totals and zero-result choices',()=>{
+  const entries=Array.from({length:12},(_,i)=>({name:`Entrada ${i}`,kind:i<5?'Primero':'Segundo',allowed:i<5,description:i===0?'Ámbar':'Otro'}));
+  const facets:ListFacet<typeof entries[number]>[]=[
+    {id:'kind',label:'Tipo',values:e=>textFacet(e.kind)},
+    {id:'allowed',label:'Disponible',values:e=>booleanFacet(e.allowed)},
+  ];
+  const filters=defaultListFilters(facets);filters.open=true;filters.editing='kind';
+  filters.criteria[0]!.values=['segundo'];filters.criteria[1]!.values=['true'];
+  const root=document.createElement('div');
+  const render=()=>{root.innerHTML=listFilterPanel('test','entradas',entries,facets,filters,false,true,e=>e.name+' '+e.description);};
+  const option=(key:string)=>root.querySelector<HTMLInputElement>(`input[value="${key}"]`)!.closest('label')!;
+  render();
+  expect(filterAndSort(entries,facets,filters,e=>e.name)).toEqual([]);
+  expect(option('primero').textContent).toBe('Primero 5 (5)');
+  expect(option('segundo').textContent).toBe('Segundo 0 (7)');
+  expect(option('').textContent).toBe('Todos 5 (12)');
+  expect(option('segundo').querySelector('input')!.disabled).toBe(false);
+  filters.criteria[0]!.values=[];render();
+  expect(option('primero').textContent).toBe('Primero 5 (5)'); // self-exclusion also ignores Ninguno
+  filters.query='ambar';render();
+  expect(option('primero').textContent).toBe('Primero 1 (5)');
+  expect(option('segundo').textContent).toBe('Segundo 0 (7)');
+  filters.criteria[1]!.values=[];render();
+  expect(option('primero').textContent).toBe('Primero 0 (5)');
+  expect(option('').textContent).toBe('Todos 0 (12)');
+});
+
+it('counts multi-valued entries once per option and for Todos, including missing, declared and stale values',()=>{
+  const entries=[{name:'A',tags:['Arma','Arma','Mágico'],allowed:true},{name:'B',tags:[],allowed:true},{name:'C',tags:['Arma'],allowed:false}];
+  const facets:ListFacet<typeof entries[number]>[]=[
+    {id:'tags',label:'Propiedades',options:[{key:'declarado',label:'Declarado'}],values:e=>e.tags.flatMap(textFacet)},
+    {id:'allowed',label:'Disponible',values:e=>booleanFacet(e.allowed)},
+  ];
+  const filters=defaultListFilters(facets);filters.open=true;filters.editing='tags';
+  filters.criteria[0]!.values=['desaparecido'];filters.criteria[1]!.values=['true'];
+  const root=document.createElement('div');root.innerHTML=listFilterPanel('test','entradas',entries,facets,filters);
+  const option=(key:string)=>root.querySelector<HTMLInputElement>(`input[value="${key}"]`)!.closest('label')!.textContent;
+  expect(option('arma')).toBe('Arma 1 (2)');expect(option('magico')).toBe('Mágico 1 (1)');
+  expect(option('__unknown')).toBe('Sin registrar 1 (1)');expect(option('')).toBe('Todos 2 (3)');
+  expect(option('declarado')).toBe('Declarado 0 (0)');expect(option('desaparecido')).toBe('Valor seleccionado 0 (0)');
+});
+
+it('shares count reads and evaluates only active other criteria, without sorting or searching when unnecessary',()=>{
+  const entries=Array.from({length:400},(_,i)=>({name:`Entrada ${i}`,kind:i%2?'Uno':'Otro',allowed:true}));
+  const kind=vi.fn(e=>textFacet(e.kind)),allowed=vi.fn(e=>booleanFacet(e.allowed)),unused=vi.fn(()=>textFacet('Costoso')),search=vi.fn(e=>e.name);
+  const facets:ListFacet<typeof entries[number]>[]=[{id:'kind',label:'Tipo',values:kind},{id:'allowed',label:'Disponible',values:allowed},{id:'unused',label:'Inactivo',values:unused}];
+  const filters=defaultListFilters(facets);filters.open=true;filters.editing='kind';filters.criteria[1]!.values=['true'];
+  listFilterPanel('test','entradas',entries,facets,filters,false,true,search);
+  expect(kind).toHaveBeenCalledTimes(400);expect(allowed).toHaveBeenCalledTimes(400);
+  expect(unused).not.toHaveBeenCalled();expect(search).not.toHaveBeenCalled();
 });

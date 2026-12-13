@@ -134,7 +134,7 @@ describe("structured GM content editors", () => {
     expect(save.mock.calls[0]![0].description).toBe("Nueva descripción personal");
   });
 
-  it("keeps merchant settings, legacy categories and theft counters when filtering stock", async () => {
+  it("keeps trade settings and categories while removing retired merchant subsystems", async () => {
     const npc = normalizeMonsterDefinition({ Id: "merchant", Name: "Mercader", Abilities: { Cha: 16 } });
     const shop = { name: "Tienda", npcId: npc.id, categories: { Equipo: ["Cuerda"] }, interactions: normalizeMerchantInteraction({ theftsThisInteraction: 2, reputation: 3, assault: true, fundsCopper: 1234 }), tags: ["favorito", "mercado"] };
     const save = vi.fn<NonNullable<GmToolsRuntime["saveShop"]>>(async () => undefined), saveNpc = vi.fn(async () => undefined);
@@ -147,6 +147,9 @@ describe("structured GM content editors", () => {
     ui.submit();
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(saveNpc).toHaveBeenCalledOnce();
-    expect(save.mock.calls[0]![0]).toMatchObject({ name: "Tienda nueva", categories: shop.categories, interactions: { theftsThisInteraction: 2, commissionPercent: 30, reputation: 3, assault: true, fundsCopper: 1234 }, tags: expect.arrayContaining(shop.tags) });
+    expect(save.mock.calls[0]![0]).toMatchObject({ name: "Tienda nueva", categories: shop.categories, interactions: { commissionPercent: 30, fundsCopper: 1234 }, tags: expect.arrayContaining(shop.tags) });
+    expect(save.mock.calls[0]![0].interactions).not.toHaveProperty('reputation');
+    expect(save.mock.calls[0]![0].interactions).not.toHaveProperty('theftsThisInteraction');
+    expect(ui.root.querySelector('[name="negotiation"],[name="intimidation"],[name="steal"],[name="assault"],[name="plantEvidence"],[name="merchantDifficulty"],[name="reputation"]')).toBeNull();
   });
 });
