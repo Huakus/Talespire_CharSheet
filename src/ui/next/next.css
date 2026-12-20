@@ -18,7 +18,7 @@ html[data-v2-theme="light"] body[data-interface-version="next"] { color-scheme: 
 .next-interface h2 { font-size: 1.15em; }
 .next-interface h3 { font-size: 1em; }
 .next-interface label, #app[data-interface-version="next"] .remote-setup label { display: grid; gap: 5px; }
-.next-interface select, .next-interface button, #app[data-interface-version="next"] .remote-setup :is(input, select, button, textarea) { max-width: 100%; min-width: 0; padding: 8px 10px; font: inherit; color: var(--ui-text); background: var(--ui-bg-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); }
+.next-interface select, .next-interface button, .next-interface :is(.chatgpt-oracle,.oracle-connect-compact) :is(input,textarea), #app[data-interface-version="next"] .remote-setup :is(input, select, button, textarea) { max-width: 100%; min-width: 0; padding: 8px 10px; font: inherit; color: var(--ui-text); background: var(--ui-bg-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); }
 .next-interface nav { display: flex; flex-wrap: wrap; gap: 4px; padding-block: 8px; border-block: 1px solid var(--ui-border); }
 .next-interface nav button { flex: 1 1 auto; cursor: pointer; }
 .next-interface button[aria-pressed="true"] { background: var(--ui-accent); color: var(--ui-on-accent); border-color: var(--ui-accent); }
@@ -426,3 +426,78 @@ body[data-interface-version="next"] dialog:not(.next-workspace-dialog) :is(input
 .next-interface nav [data-next-page] { width:100%; height:auto; min-height:34px; justify-content:center; white-space:normal; }
 .next-interface [data-next-more][aria-expanded=true] { border-color:var(--ui-accent); }
 .next-interface [data-next-section-host] { min-width:0; width:100%; }
+
+/* The Oráculo is a normal Nueva section, using the sheet's theme. */
+.next-interface .oracle-page { display: grid; gap: 12px; min-width: 0; }
+.next-interface .oracle-page header { padding: 0; }
+.next-interface .oracle-page :is(h2,h3,h4) { margin: 0; }
+.next-interface .oracle-page p { margin: 0; overflow-wrap: anywhere; }
+.next-interface .oracle-page [hidden] { display: none; }
+.next-interface .oracle-page :is(.chatgpt-oracle,.chatgpt-campaign) {
+  display: grid; gap: 10px; padding: 12px;
+  border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-surface);
+}
+.next-interface .oracle-page :is(form,label,[data-oracle-list]) { display: grid; gap: 8px; }
+.next-interface .oracle-page :is(input,textarea) {width:100%;box-sizing:border-box;}
+.next-interface .oracle-page textarea { resize: vertical; }
+.next-interface .oracle-page button { justify-self: start; }
+.next-interface .oracle-page article { display: grid; gap: 6px; border-top: 1px solid var(--ui-border-subtle); padding-top: 8px; overflow-wrap: anywhere; }
+.next-interface .oracle-page :is(output,blockquote) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.next-interface .oracle-page blockquote { margin: 6px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--ui-border); }
+
+/* Oráculo: same button, icon and surface tokens as the Nueva sheet. */
+.next-interface .oracle-page { gap: 8px; }
+.next-interface .oracle-page .chatgpt-oracle { padding: 0; border: 0; background: transparent; }
+.next-interface .oracle-page .or-box,.next-interface .oracle-page .or-turn {
+  display:grid; gap:8px; padding:10px; border:1px solid var(--ui-border-subtle); border-radius:var(--ui-radius-md); background:var(--ui-bg-surface);
+}
+.next-interface .oracle-page .or-turn,.next-interface .oracle-page .or-heading,.next-interface .oracle-page .or-form-foot {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:7px; align-items:center;
+}
+.next-interface .oracle-page .or-turn-state,.next-interface .oracle-page .or-heading h3,.next-interface .oracle-page summary,
+.next-interface .oracle-page button {display:inline-flex; align-items:center; gap:6px;}
+.next-interface .oracle-page [hidden] {display:none!important;}
+.next-interface .oracle-page [data-next-icon] {width:16px;height:16px;flex:none;}
+.next-interface .oracle-page .or-toolbar {display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.next-interface .oracle-page .or-status-dot {width:8px;height:8px;flex:none;border-radius:50%;background:var(--ui-text-secondary);}
+.next-interface .oracle-page .or-turn[data-state="active"] .or-status-dot {background:var(--ui-accent);}
+.next-interface .oracle-page :is(small,.or-muted,.or-status) {font-size:12px;color:var(--ui-text-secondary);}
+.next-interface .oracle-page .or-primary {border-color:color-mix(in srgb,var(--ui-accent) 60%,var(--ui-border));background:color-mix(in srgb,var(--ui-accent) 13%,var(--ui-bg-surface));}
+.next-interface .oracle-page .or-primary:hover:not(:disabled) {background:color-mix(in srgb,var(--ui-accent) 23%,var(--ui-bg-surface));}
+.next-interface .oracle-page .or-name {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;}
+.next-interface .oracle-page .or-name input {flex:1;min-width:95px;}
+.next-interface .oracle-page .or-list {display:grid;gap:7px;}
+.next-interface .oracle-page .or-list article:not(.na-card) {padding:8px;border:1px solid var(--ui-border-subtle);border-radius:var(--ui-radius-sm);background:var(--ui-bg-canvas);}
+.next-interface .oracle-page .or-history > summary {cursor:pointer;font-weight:600;}
+.next-interface .oracle-page :is([data-oracle-notice],[data-connection-slot]):empty {display:none;}
+.next-interface .oracle-page .oracle-connect-compact {padding:8px;border:1px solid var(--ui-border-subtle);border-radius:var(--ui-radius-sm);}
+.next-interface .oracle-page .oracle-connect-compact[open] > :not(summary):not([hidden]) {margin-top:7px;}
+.next-interface .oracle-page .oracle-connect-compact :is([data-action="test"],[data-lore-panel],[data-answer-source],output) {display:none!important;}
+.next-interface .oracle-page .oracle-connect-compact [data-legacy-intro] {display:none;}
+
+.next-interface .oracle-page .or-history-card {--na-kind:var(--ui-accent);background:var(--ui-bg-surface);}
+.next-interface .oracle-page .or-history-card .or-history-summary {display:grid;grid-template-columns:minmax(0,1fr) 16px;gap:8px;align-items:center;}
+.next-interface .oracle-page .or-history-summary strong,.next-interface .oracle-page .or-history-summary small {display:block;overflow-wrap:anywhere;}
+.next-interface .oracle-page .or-history-card details[open] .or-history-summary svg {transform:rotate(180deg);}
+.next-interface .oracle-page .or-answer {padding-top:8px;display:grid;gap:5px;}
+.next-interface .oracle-page .or-answer p {white-space:pre-wrap;overflow-wrap:anywhere;}
+.next-interface .oracle-page .or-answer ul {margin:0;padding-inline-start:18px;}
+.next-interface .oracle-page [data-history-notice]:empty {display:none;}
+
+.next-interface .oracle-page .or-reply-context {display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 8px;background:var(--ui-bg-raised);border-left:2px solid var(--ui-accent);border-radius:var(--ui-radius-sm);}
+.next-interface .oracle-page .or-reply-context p {min-width:0;font-size:12px;}
+.next-interface .oracle-page .or-answer > button {justify-self:start;}
+
+.next-interface .oracle-page .or-view {display:grid;gap:8px;min-width:0;}
+.next-interface .oracle-page nav.or-navigation {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-block:0;border:0;}
+.next-interface .oracle-page nav.or-navigation button {justify-self:stretch;justify-content:center;}
+.next-interface .oracle-page [data-channel-name-label] {padding-inline:4px;}
+.next-interface .oracle-page input[data-channel-name] {font:inherit;color:var(--ui-text);background:var(--ui-bg-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius-sm);padding:8px 10px;}
+
+.next-interface nav button[data-next-section="oracle"] {display:inline-flex;align-items:center;justify-content:center;gap:5px;}
+.next-interface nav button[data-next-section="oracle"] svg {width:15px;height:15px;}
+
+.next-interface .oracle-page [data-consult-fields] {display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0;}
+.next-interface .oracle-page [data-consult-fields]:disabled {opacity:.67;}
+.next-interface .oracle-page [data-consult-availability]:empty {display:none;}

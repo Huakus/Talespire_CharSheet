@@ -1,6 +1,12 @@
 # Changelog
 
-Changes to Talespire CharSheet from **1.0.29 through 1.0.49**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+Changes to Talespire CharSheet from **1.0.29 through 1.0.50**, inclusive. Historical versions were identified using the `manifest.json` files in the GitHub commit history. Dates use Argentina time (UTC−3).
+
+## 1.0.50 — 2026-12-20
+
+- Added the Campaign Oracle to the Nueva interface for players and GMs, with answers, citations and follow-up questions.
+- The campaign shares one history, including pending and previously saved questions. The active channeler can approve a request, edit a pending question, archive it or remove it from the shared history.
+- Sessions and handoffs still require explicit approval. Only the channeler needs the optional local helper and an eligible ChatGPT plan.
 
 ## 1.0.49 — 2026-12-13
 

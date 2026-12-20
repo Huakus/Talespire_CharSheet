@@ -157,7 +157,7 @@ describe("player interface shell", () => {
     expect(html).toContain('class="action-log"');
     expect(html).not.toContain("Último log");
     expect(html).toContain('class="connection-indicators"');
-    expect(html).toContain('data-tooltip="Comprobando servidor externo…"');
+    expect(html).not.toContain('data-connection-kind="backend"');
     expect(html).toContain('<svg viewBox="0 0 24 24"');
     expect(html.indexOf('data-report-issue')).toBeLessThan(html.indexOf('<details class="notification-center'));
     expect(html).toContain("data-open-persistence");

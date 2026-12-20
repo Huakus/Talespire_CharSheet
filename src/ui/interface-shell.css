@@ -6,3 +6,16 @@
 .interface-shell p { margin: 8px 0; }
 .interface-shell [hidden] { display: none; }
 .interface-shell :focus-visible { outline: 2px solid var(--ui-focus-ring, Highlight); outline-offset: 2px; }
+
+.interface-shell .chatgpt-connection { margin-top: 10px; padding: 8px; border: 1px solid var(--ui-border, GrayText); border-radius: 5px; }
+.interface-shell .chatgpt-connection input { width: 100%; min-width: 0; box-sizing: border-box; }
+.interface-shell .chatgpt-connection button { margin-top: 6px; }
+.interface-shell .chatgpt-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.interface-shell .chatgpt-connection output { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.interface-shell .chatgpt-campaign textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; color: inherit; background: var(--ui-bg-raised, Canvas); font: inherit; }
+.interface-shell .chatgpt-campaign blockquote { margin: 5px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.interface-shell .chatgpt-oracle textarea { width: 100%; box-sizing: border-box; color: inherit; background: var(--ui-bg-raised, Canvas); font: inherit; }
+.interface-shell .chatgpt-oracle article { border-top: 1px solid var(--ui-border, GrayText); padding: 8px 0; }
+.interface-shell .chatgpt-oracle output { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -16,9 +16,9 @@ export interface PlayerInterfaceView extends InterfaceView {
 }
 
 export interface InterfaceViews {
-  createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime): PlayerInterfaceView;
+  createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime, mountOracle?: (host:HTMLElement|null)=>void): PlayerInterfaceView;
   createGm(root: HTMLElement, application: EncounterApplication, runtime: GmAppRuntime,
-    reader: CampaignApplication): InterfaceView;
+    reader: CampaignApplication, mountOracle?: (host:HTMLElement|null)=>void): InterfaceView;
 }
 
 // Each dynamic import needs its own loader. Production minification can merge

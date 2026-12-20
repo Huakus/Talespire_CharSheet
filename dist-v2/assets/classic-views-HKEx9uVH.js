@@ -1,0 +1,1 @@
+import{BrowserApp as e}from"./browser-app-uVO4ovVt.js";import{GmApp as t}from"./gm-app-BiU2Z3Ui.js";function n(t,n,r){return new e(t,n,r)}function r(e,n,r){return new t(e,n,r)}export{r as createGm,n as createPlayer};

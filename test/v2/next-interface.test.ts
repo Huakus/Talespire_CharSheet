@@ -2,6 +2,7 @@ import {unidentifiedItemName} from '../../src/domain/equipment/equipment-identif
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextApp } from "../../src/ui/next/next-app";
+import { mountChatGPTConnection } from "../../src/ui/chatgpt-connection";
 import type { CampaignSnapshot } from "../../src/application/ports/campaign-repository";
 import { CampaignApplication } from "../../src/application/campaign/campaign-application";
 import { InMemoryCampaignRepository } from "../../src/infrastructure/persistence/in-memory-campaign-repository";
@@ -722,4 +723,47 @@ describe("read-only next interface", () => {
     expect(snapshot.campaign.encounters[betaId]).toBeDefined();
     expect(save).not.toHaveBeenCalled();
   });
+});
+
+it.each(["player","gm"] as const)("opens Oráculo from the appropriate navigation for %s and detaches it on return", async role=>{
+  const {root,snapshot}=await fixture();
+  const settings=document.createElement("aside");root.before(settings);
+  const connection=mountChatGPTConnection(settings);
+  connection.useOraclePage(true);
+  const list=vi.fn().mockResolvedValue([]);
+  connection.setOracleService({channel:vi.fn().mockResolvedValue({active:false,mine:false,name:null,waiting:false,incoming:null,incomingToken:null}),list,history:vi.fn().mockResolvedValue({entries:[],next:null}),ask:vi.fn(),reject:vi.fn(),claim:vi.fn(),finish:vi.fn(),release:vi.fn()});
+  const mountOracle=vi.fn(connection.mountOracle);
+  const app=new NextApp(root,{role,loadCampaign:async()=>snapshot,mountOracle,
+    workspace:{open:vi.fn(),perform:vi.fn(),savePendingChanges:async()=>true,stop:vi.fn()}});
+  apps.push(app);await app.start();
+  const selector=role==="gm"?'[data-next-section="oracle"]':'[data-next-page="oracle"]';
+  if(role==="player")root.querySelector<HTMLButtonElement>('[data-next-more]')!.click();
+  const tab=root.querySelector<HTMLButtonElement>(selector)!;
+  if(role==="player")expect(root.querySelector('[data-next-page="lore"]')?.nextElementSibling).toBe(tab);
+  else expect(root.querySelector('[data-next-page="oracle"]')).toBeNull();
+  expect(list).not.toHaveBeenCalled();
+  tab.click();
+  const panel=root.querySelector("[data-next-oracle-host] .oracle-page")!;
+  expect(panel.textContent).toContain("Historial de consultas");
+  expect(panel.querySelector("[data-channel-action=start]")?.textContent).toContain("Canalizar");
+  expect(panel.querySelector(".chatgpt-campaign")).toBeNull();
+  expect(panel.querySelector<HTMLDetailsElement>(".oracle-connect-compact")?.hidden).toBe(true);
+  expect(panel.querySelector("[data-oracle-holder]")).toBeTruthy();
+  expect(settings.querySelector(".chatgpt-oracle,.chatgpt-campaign")).toBeNull();
+  await vi.waitFor(()=>expect(panel.querySelector("[data-shared-list]")?.textContent).toContain("Todavía no hay consultas"));
+  expect(list).not.toHaveBeenCalled();
+  expect(root.querySelector(selector)?.getAttribute("aria-pressed")).toBe("true");
+  root.querySelector<HTMLButtonElement>(role==="gm"?'[data-next-section="combat"]':'[data-next-section="sheet"]')!.click();
+  expect(root.contains(panel)).toBe(false);
+  expect(mountOracle).toHaveBeenLastCalledWith(null);
+});
+
+it("allows a GM to open the Oráculo without any characters in the campaign",async()=>{
+  const {root,snapshot}=await fixture();
+  snapshot.campaign.characters={};
+  const mountOracle=vi.fn((host:HTMLElement|null)=>{if(host)host.textContent="Mismo Oráculo";});
+  const app=new NextApp(root,{role:"gm",loadCampaign:async()=>snapshot,mountOracle});
+  apps.push(app);await app.start();
+  root.querySelector<HTMLButtonElement>('[data-next-section="oracle"]')!.click();
+  expect(root.querySelector('[data-next-oracle-host]')?.textContent).toBe("Mismo Oráculo");
 });

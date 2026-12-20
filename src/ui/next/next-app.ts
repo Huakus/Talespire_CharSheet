@@ -45,6 +45,7 @@ export interface NextAppOptions {
   connectCharacterQueries?: (read: () => CharacterV2 | null, reportError: () => void) => () => void;
   preferences?: SymbiotePreferences;
   workspace?: NextWorkspace;
+  mountOracle?: (host:HTMLElement|null)=>void;
   allowArchivedCharacters?: boolean;
   loadContent?: BrowserAppRuntime['loadCustomContent'];
   subscribeContent?: BrowserAppRuntime['subscribeCustomContent'];
@@ -60,7 +61,7 @@ const characterSections = [
   ['traits','Rasgos y recursos','sparkles'],['progression','Progresión','trending-up'],
   ['edit-notes','Notas del personaje','notebook'],['pets','Mascotas','paw-print'],
   ['extras','Extras','paw-print'],['interactions','Comerciantes','store'],
-  ['edit','Editar ficha','pencil'],['lore','Campaña','library'],
+  ['edit','Editar ficha','pencil'],['lore','Campaña','library'],['oracle','Oráculo','sparkles'],
 ] as const;
 
 /** Commands are opt-in; readers without a play adapter remain read-only. */
@@ -170,7 +171,7 @@ export class NextApp {
     if(page){
       if(page.disabled)return;
       const code=page.dataset.nextPage!;
-      if(!characterSections.some(([id])=>id===code))return;
+      if(!characterSections.some(([id])=>id===code)||code==='oracle'&&(this.options.role==='gm'||!this.options.mountOracle))return;
       this.moreOpen=false;this.message='';
       if(this.options.role==='gm'){this.section='characters';this.characterSection=code;}else this.section=code;
       this.render();this.root.querySelector<HTMLElement>('[data-next-more]')?.focus({preventScroll:true});return;
@@ -353,6 +354,7 @@ export class NextApp {
     this.stopCharacterQueries = null;
     this.contentStops.splice(0).forEach(stop=>stop());
     this.options.workspace?.stop();
+    this.options.mountOracle?.(null);
     this.listCards.clear();this.listCards.nodes.clear();this.displayedCharacter=null;
     this.root.ownerDocument.defaultView?.removeEventListener("storage", this.handleStorage);
     this.root.removeEventListener("click", this.handleClick);
@@ -708,7 +710,7 @@ export class NextApp {
 
   private sections(): readonly (readonly [string, string])[] {
     return this.options.role === "gm"
-      ? [["combat", "Combate"], ["monsters", "Monstruos"], ["characters", "Personajes"], ["content", "Contenido"], ["notes", "Notas"]]
+      ? [["combat", "Combate"], ["monsters", "Monstruos"], ["characters", "Personajes"], ["content", "Contenido"], ["notes", "Notas"], ...(this.options.mountOracle?[["oracle","Oráculo"] as const]:[])]
       : this.options.workspace?[["sheet","Ficha"],["actions","Acciones"],["spells","Conjuros"],["equipment","Equipo"],["notes","Notas"],["more","Más"]]:[["sheet", "Ficha"], ["turn", "Turno"], ["equipment", "Equipo"], ["notes", "Notas"], ["more", "Más"]];
   }
 
@@ -723,7 +725,7 @@ export class NextApp {
     const selected=characterNav?this.characterSection:this.section;
     const secondary=characterSections.some(([id])=>id===selected);
     const attr=characterNav?'data-next-character-section':'data-next-section';
-    return `<nav class="${characterNav?'ns-character-sections':''}" aria-label="${characterNav?'Secciones del personaje':'Secciones de la nueva interfaz'}">${entries.map(([id,label])=>`<button type="button" ${attr}="${id}" ${id==='more'&&expandable?`data-next-more aria-expanded="${this.moreOpen}" aria-controls="next-secondary-sections"`:''} aria-pressed="${id===selected||(id==='more'&&expandable&&secondary)}">${label}</button>`).join('')}${expandable?`<div id="next-secondary-sections" data-next-secondary ${this.moreOpen?'':'hidden'}>${character?characterSections.map(([id,label,icon])=>workspaceControl(character,{...this.interaction(),busy:false},id,label,icon,['traits','progression','pets'].includes(id)).replace('class="ns-operation"','').replace('data-next-workspace=',`data-next-page="${id}" aria-pressed="${id===selected}" data-next-workspace=`)).join(''):''}</div>`:''}</nav>`;
+    return `<nav class="${characterNav?'ns-character-sections':''}" aria-label="${characterNav?'Secciones del personaje':'Secciones de la nueva interfaz'}">${entries.map(([id,label])=>`<button type="button" ${attr}="${id}" ${id==='more'&&expandable?`data-next-more aria-expanded="${this.moreOpen}" aria-controls="next-secondary-sections"`:''} aria-pressed="${id===selected||(id==='more'&&expandable&&secondary)}">${id==='oracle'?nextIcon('sparkles'):''}${label}</button>`).join('')}${expandable?`<div id="next-secondary-sections" data-next-secondary ${this.moreOpen?'':'hidden'}>${character?characterSections.filter(([id])=>id!=='oracle'||this.options.role==='player'&&!!this.options.mountOracle).map(([id,label,icon])=>workspaceControl(character,{...this.interaction(),busy:false},id,label,icon,['traits','progression','pets','oracle'].includes(id)).replace('class="ns-operation"','').replace('data-next-workspace=',`data-next-page="${id}" aria-pressed="${id===selected}" data-next-workspace=`)).join(''):''}</div>`:''}</nav>`;
   }
 
   private async mountCharacterSection(host:HTMLElement,character:CharacterV2,campaignId:string):Promise<void>{
@@ -740,6 +742,7 @@ export class NextApp {
 
   private characterContent(character: CharacterV2): string {
     const section=this.options.role==='gm'&&this.section==='characters'?this.characterSection:this.section;
+    if(section==='oracle'&&this.options.role==='player'&&this.options.mountOracle)return '<div data-next-oracle-host></div>';
     if(section==='pets')return '<div data-next-pets></div>';
     if(section==='traits')return characterTraits(character,this.traitFilters,this.interaction());
     if(section==='progression')return this.progression.render(character,this.interaction());
@@ -756,6 +759,7 @@ export class NextApp {
   }
 
   private gmContent(): string {
+    if(this.section==='oracle'&&this.options.mountOracle)return '<div data-next-oracle-host></div>';
     if(this.section==='content'&&this.options.workspace?.mountCombat)return '<div data-next-combat><p role="status">Cargando contenido de campaña…</p></div>';
     if(this.section==='monsters'&&this.options.workspace?.mountCombat)return '<div data-next-combat><p role="status">Cargando monstruos…</p></div>';
     if(this.section==='monsters')return '<h2>Monstruos</h2><p>El catálogo requiere los controles de campaña del GM.</p>';
@@ -818,6 +822,7 @@ export class NextApp {
       inlineFocus?.focus({preventScroll:true});
     }
     syncListFilterCheckboxes(this.root);
+    this.options.mountOracle?.(this.root.querySelector<HTMLElement>('[data-next-oracle-host]'));
     const sectionHost=this.root.querySelector<HTMLElement>('[data-next-section-host]');
     if(sectionHost&&character&&this.snapshot)void this.mountCharacterSection(sectionHost,character,this.snapshot.campaign.id);
     const combatHost=this.root.querySelector<HTMLElement>('[data-next-combat]');if(combatHost)this.mountCombat(combatHost);

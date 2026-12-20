@@ -165,7 +165,15 @@ finally {
   $archive.Dispose()
 }
 
-$hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+$zipStream = [System.IO.File]::OpenRead($zipPath)
+$sha = [System.Security.Cryptography.SHA256]::Create()
+try {
+  $hash = [System.BitConverter]::ToString($sha.ComputeHash($zipStream)).Replace('-', '')
+}
+finally {
+  $sha.Dispose()
+  $zipStream.Dispose()
+}
 Write-Host ''
 Write-Host 'mod.io package created successfully:'
 Write-Host "  Folder: $packageRoot"

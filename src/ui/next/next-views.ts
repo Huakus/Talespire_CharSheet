@@ -16,11 +16,12 @@ function workspace(application:CampaignApplication,runtime:BrowserAppRuntime,gm?
   return {mountSection:async(host,request)=>{if(!stopped)await (await get()).mountSection?.(host,request);},detachSection:()=>instance?.detachSection?.(),subscribeSectionUpdates(listener){sectionListeners.add(listener);return()=>sectionListeners.delete(listener);},mountCombat:async (host,section)=>{if(!stopped)await (await get()).mountCombat?.(host,section);},detachCombat:()=>instance?.detachCombat?.(),subscribeEquipmentUpdates(listener){equipmentListeners.add(listener);return()=>equipmentListeners.delete(listener);},subscribeSpellUpdates(listener){listeners.add(listener);return()=>listeners.delete(listener);},perform:async(request,command)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).perform(request,command);},open:async (request,anchor)=>{if(stopped)throw new Error('La interfaz se cerró.');return (await get()).open(request,anchor);},savePendingChanges:async()=>loaded?(await loaded).savePendingChanges():true,stop(){stopped=true;sectionListeners.clear();listeners.clear();equipmentListeners.clear();if(instance)instance.stop();else if(loaded)void loaded.then(view=>view.stop()).catch(()=>{});}};
 }
 
-export function createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime): NextApp {
+export function createPlayer(root: HTMLElement, application: CampaignApplication, runtime: BrowserAppRuntime, mountOracle?: (host:HTMLElement|null)=>void): NextApp {
   const history = new NextSessionHistory(application); application = history.application;
   return new NextApp(root, {
     role: "player", history, loadCampaign: () => application.loadCampaign(),
     pets:{application,runtime},
+    ...(mountOracle ? {mountOracle} : {}),
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application, diceRoller: runtime.diceRoller },
     workspace:workspace(application,runtime),
@@ -41,7 +42,7 @@ export function createPlayer(root: HTMLElement, application: CampaignApplication
 }
 
 export function createGm(root: HTMLElement, application: EncounterApplication, runtime: GmAppRuntime,
-  reader: CampaignApplication): NextApp {
+  reader: CampaignApplication, mountOracle?: (host:HTMLElement|null)=>void): NextApp {
   const history = new NextSessionHistory(reader); reader = history.application;
   const playerRuntime:BrowserAppRuntime={
     storageLabel:'Campaña',diceRoller:runtime.diceRoller,allowArchivedCharacters:true,canManageCharacters:!!runtime.manageCharacter,
@@ -57,6 +58,7 @@ export function createGm(root: HTMLElement, application: EncounterApplication, r
   return new NextApp(root, {
     role: "gm", history, loadCampaign: () => reader.loadCampaign(),
     pets:{application:reader,runtime:playerRuntime},
+    ...(mountOracle ? {mountOracle} : {}),
     ...(runtime.listPreferences ? { preferences: runtime.listPreferences } : {}),
     play: { application: reader, diceRoller: runtime.diceRoller },
     workspace:workspace(reader,playerRuntime,{application,runtime}),

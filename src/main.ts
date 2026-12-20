@@ -26,7 +26,6 @@ import { EncounterApplication } from "./application/encounter/encounter-applicat
 import { TaleSpireGmCollaboration } from "./infrastructure/talespire/talespire-gm-collaboration";
 import { GmWorkspaceApplication } from "./application/gm/gm-workspace-application";
 import { CombatSessionRepository } from "./infrastructure/persistence/combat-session-repository";
-import { mountBackendStatus } from "./ui/backend-status";
 import { configureRemotePersistence, type RemoteCampaignServices } from "./ui/remote-persistence-setup";
 
 declare global {
@@ -77,7 +76,6 @@ function selectInterfaceRole(role:InterfaceRole):void{
 async function startView(view:InterfaceView):Promise<void>{activeView=view;await view.start();interfaceShell.setReady(true);}
 let interfaceViews: Promise<InterfaceViews> | null = null;
 const selectedViews = (): Promise<InterfaceViews> => interfaceViews ??= loadInterfaceViews(interfaceVersion);
-void mountBackendStatus(appRoot);
 
 let started = false;
 let activeCollaboration: TaleSpirePlayerCollaboration | null = null;
@@ -111,6 +109,8 @@ async function startBrowserDevelopment(): Promise<void> {
   let remoteServices: RemoteCampaignServices | null = null;
   const repository = await configureRemotePersistence(primaryRepository, appRoot, (services) => { remoteServices = services; });
   const services = remoteServices as RemoteCampaignServices | null;
+  interfaceShell.setLoreReader(services?.lore ?? null);
+  interfaceShell.setOracleService(services?.oracle ?? null);
   const campaignContent = services?.content ?? null;
   const application = new CampaignApplication(repository);
   void startView(views.createPlayer(appRoot, application, {
@@ -120,7 +120,7 @@ async function startBrowserDevelopment(): Promise<void> {
     ...(services ? { subscribeCampaignChanges: services.subscribeCampaignChanges, issueReporter: services.issueReporter } : {}),
     ...(services ? { loreReader: services.lore, playerNotes: services.playerNotes } : {}),
     ...(campaignContent ? { loadCustomContent: () => campaignContent.load(), refreshCustomContent: () => campaignContent.reload(), subscribeCustomContentChanges: (listener: () => void) => services!.subscribeContentChanges(listener), saveShop: (shop: Parameters<typeof campaignContent.saveShop>[0], previousKey?: string | null) => campaignContent.saveShop(shop, previousKey ?? null), saveMonster: (monster: Parameters<typeof campaignContent.saveMonster>[0], previousKey?: string | null) => campaignContent.saveMonster(monster, previousKey ?? null), executeMerchantTrade: (command: Parameters<typeof campaignContent.executeMerchantTrade>[0]) => campaignContent.executeMerchantTrade(command) } : {}),
-  })).catch(reportStartupFailure);
+  }, services?.oracle ? interfaceShell.mountOracle : undefined)).catch(reportStartupFailure);
 }
 
 async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
@@ -142,6 +142,8 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
   let remoteServices: RemoteCampaignServices | null = null;
   const repository = await configureRemotePersistence(primaryRepository, appRoot, (services) => { remoteServices = services; });
   const services = remoteServices as RemoteCampaignServices | null;
+  interfaceShell.setLoreReader(services?.lore ?? null);
+  interfaceShell.setOracleService(services?.oracle ?? null);
   const campaignContent = services?.content ?? null;
   const application = new CampaignApplication(repository);
   const diceRoller = api.dice ? new TaleSpireDiceRoller(api.dice) : new BrowserDiceRoller();
@@ -233,7 +235,7 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
         createMiniatureThumbnail: (creatureId) => miniature.createCreatureThumbnail(creatureId),
         subscribeMiniatureChanges: (listener) => miniature.subscribeChanges(listener),
       } : {}),
-    }, application)).catch(reportStartupFailure);
+    }, application, services?.oracle ? interfaceShell.mountOracle : undefined)).catch(reportStartupFailure);
     return;
   }
   const collaboration = api.sync && api.clients
@@ -285,7 +287,7 @@ async function startTaleSpire(api: TaleSpireApiSubset): Promise<void> {
           createMiniatureThumbnail: (link: Parameters<typeof miniature.createThumbnail>[0]) => miniature.createThumbnail(link),
         }
       : {}),
-  })).catch(reportStartupFailure);
+  }, services?.oracle ? interfaceShell.mountOracle : undefined)).catch(reportStartupFailure);
 }
 
 const taleSpireCallbacks = {

@@ -9,6 +9,11 @@ aplicar nuevos cambios de presentación.
 
 ## Estado actual
 
+### Prueba experimental de conexión con ChatGPT · 2026-12-18
+
+La prueba está en Interfaz → Conexión con ChatGPT (experimental), con los controles y colores de la interfaz existente. Está plegada inicialmente y no modifica la navegación, las fichas ni Supabase. El auxiliar local sigue separado en tools. La revisión pendiente es recargar TaleSpire, comprobar la conexión simulada en el panel estrecho y después probar la autorización real y una única respuesta.
+
+
 ### Versión 1.0.49 y cambios desde 1.0.48 · 2026-12-13
 
 Se genera a pedido del usuario la siguiente entrega local, 1.0.49. El punto

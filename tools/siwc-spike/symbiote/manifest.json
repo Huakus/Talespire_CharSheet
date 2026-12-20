@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "name": "Prueba ChatGPT para TaleSpire",
+  "summary": "Prueba aislada de conexión local con ChatGPT",
+  "version": "0.0.1",
+  "license": "MIT",
+  "kind": "webView",
+  "entryPoint": "/index.html"
+}

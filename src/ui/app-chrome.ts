@@ -42,7 +42,7 @@ export function renderAppConnectionIndicators(): string {
     const label = escapeAttribute(status.label);
     return `<button type="button" class="connection-indicator has-tooltip" data-connection-kind="${kind}" data-state="${status.state}" data-tooltip="${label}" aria-label="${label}">${icons[kind]}<i class="connection-state-dot" aria-hidden="true"></i></button>`;
   };
-  return `<span class="connection-indicators" aria-label="Estado de conexiones">${indicator("backend")}${indicator("persistence")}</span>`;
+  return `<span class="connection-indicators" aria-label="Persistencia de la campaña">${indicator("persistence")}</span>`;
 }
 
 export function registerPersistencePanelOpener(opener: () => void): () => void {

@@ -1,3 +1,4 @@
+import { SupabaseCampaignOracle } from "../infrastructure/remote/supabase-campaign-oracle";
 import {SupabaseCampaignPlayerNotes} from '../infrastructure/remote/supabase-campaign-player-notes';
 import type { User } from "@supabase/supabase-js";
 import type { CampaignRepository, CampaignSnapshot } from "../application/ports/campaign-repository";
@@ -552,6 +553,7 @@ export interface RemoteCampaignServices {
   canManageCharacters: boolean;
   content: SupabaseCampaignContentStore;
   lore: SupabaseCampaignLoreClient;
+  oracle: SupabaseCampaignOracle;
   playerNotes: SupabaseCampaignPlayerNotes;
   issueReporter: SupabaseCampaignIssueClient;
   subscribeCampaignChanges(listener: (snapshot: CampaignSnapshot) => void): () => void;
@@ -630,6 +632,7 @@ export async function configureRemotePersistence(
       content,
       issueReporter: new SupabaseCampaignIssueClient(supabase, campaign.id, campaign.name, () => content.captureLoadedEntries()),
       lore: new SupabaseCampaignLoreClient(supabase, campaign.id),
+      oracle: new SupabaseCampaignOracle(supabase, campaign.id),
       playerNotes: new SupabaseCampaignPlayerNotes(supabase, campaign.id),
       subscribeCampaignChanges: (listener) => {
         campaignChangeListeners.add(listener);
